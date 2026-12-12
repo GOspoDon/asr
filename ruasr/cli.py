@@ -1,0 +1,411 @@
+"""Командная строка:  python -m ruasr <команда> --help
+
+Подготовка и обучение
+  features   wav.scp -> признаки HTK (.mfc) + feats.scp + frontend.json
+  lexicon    слова (из транскрипций / текста / ЯМ) -> словарь произношений (G2P)
+  lm         текстовый корпус -> языковая модель в формате ARPA
+  train      обучить акустическую модель (hmmdefs) по признакам и транскрипциям
+  pack       положить в папку модели языковую модель и словарь для распознавания
+Распознавание и оценка
+  recognize  распознать WAV-файл(ы)
+  live       распознавание в реальном времени: микрофон / файл / stdin
+  evaluate   CER, WER, RTF на data-директории (wav.scp + text)
+  tune       подобрать lm_scale / word_penalty
+  devices    список микрофонов
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+from typing import Iterable, List
+
+import numpy as np
+
+from .arpa import ArpaLM
+from .audio import load_audio
+from .config import DecoderConfig, FeatureConfig, TrainConfig, from_dict, to_dict
+from .g2p import Lexicon, all_phones, normalize_text, tokens_pronounceable
+from .kaldi_data import load_data_dir, read_kv, read_scp
+from .metrics import cer, wer
+
+
+def log(msg: str) -> None:
+    print(time.strftime("%H:%M:%S"), msg, flush=True)
+
+
+def parse_list(s: str, typ=float):
+    return [typ(x) for x in s.split(",") if x.strip()]
+
+
+def sentences(texts: List[str], datas: List[str], yo_to_ye: bool = False) -> List[List[str]]:
+    """Предложения (списки слов) из текстовых файлов (по предложению в строке) и из data/text (после utt-id).
+    Предложения с цифрами/латиницей отбрасываются (числа и аббревиатуры не раскрываются)."""
+    lines: List[str] = []
+    for p in texts or []:
+        with open(p, "r", encoding="utf-8") as f:
+            lines += [l.rstrip("\n") for l in f]
+    for d in datas or []:
+        lines += list(read_kv(os.path.join(d, "text")).values())
+    out, bad = [], 0
+    for line in lines:
+        toks = normalize_text(line, yo_to_ye)
+        if toks and tokens_pronounceable(toks):
+            out.append(toks)
+        elif toks:
+            bad += 1
+    if bad:
+        log(f"[текст] отброшено предложений с цифрами/латиницей: {bad}")
+    return out
+
+
+# ============================================================================ подготовка и обучение
+def cmd_features(a):
+    from .corpus import extract_features
+    utts = load_data_dir(a.data)
+    extract_features(utts, a.out, FeatureConfig(), a.jobs, log)
+
+
+def cmd_lexicon(a):
+    words = {w for s in sentences(a.text, a.data, a.yo_to_ye) for w in s}
+    if a.lm:
+        lm = ArpaLM.load(a.lm)
+        words |= set(lm.top_words(a.max_vocab) if a.max_vocab else lm.vocab())
+    if not words:
+        sys.exit("Нет слов: укажите --data, --text и/или --lm")
+    from .g2p import is_russian_word
+    lex, bad = Lexicon.build([w for w in words if is_russian_word(w)], Lexicon.load(a.dict) if a.dict else None)
+    lex.save(a.out)
+    log(f"[словарь] слов: {len(lex)} -> {a.out}" + (f" (без произношения: {len(bad)})" if bad else ""))
+
+
+def cmd_lm(a):
+    from .lm import NGramLM
+    sents = sentences(a.text, a.data, a.yo_to_ye)
+    if not sents:
+        sys.exit("Нет предложений: укажите --text и/или --data")
+    lm = NGramLM.train(sents, order=a.order, min_count=a.min_count, max_vocab=a.max_vocab)
+    lm.write_arpa(a.out)
+    log(f"[ЯМ] предложений: {len(sents)}, слов в словаре: {len(lm.vocab())}, порядок {a.order} -> {a.out}")
+
+
+def cmd_train(a):
+    from .corpus import load_frontend
+    from .model import write_model_config
+    from .train import train_acoustic
+    feat_cfg, prior = load_frontend(a.feats)
+    feats = read_scp(os.path.join(a.feats, "feats.scp"))
+    lex = Lexicon.load(a.lexicon)
+    phones = all_phones()
+    p2i = {p: i for i, p in enumerate(phones)}
+    items, no_feats, no_pron = [], 0, 0
+    for u in load_data_dir(a.data, need_text=True):
+        toks = normalize_text(u.text, a.yo_to_ye)
+        if u.id not in feats:
+            no_feats += 1
+        elif not toks or not all(w in lex for w in toks) or any(p not in p2i for w in toks for p in lex.prons[w][0]):
+            no_pron += 1
+        else:
+            items.append((feats[u.id], [[p2i[p] for p in lex.prons[w][0]] for w in toks]))
+    log(f"[данные] записей для обучения: {len(items)} (нет признаков: {no_feats}; нет произношения/цифры/латиница: {no_pron})")
+    tcfg = TrainConfig(n_jobs=a.jobs)
+    if a.mixtures:
+        tcfg.mixtures = parse_list(a.mixtures, int)
+    if a.iters:
+        tcfg.iters = parse_list(a.iters, int)
+    if len(tcfg.iters) != len(tcfg.mixtures):
+        sys.exit("--iters и --mixtures должны быть одной длины")
+    os.makedirs(a.out, exist_ok=True)
+    train_acoustic(items, phones, feat_cfg.feat_dim, tcfg, os.path.join(a.out, "hmmdefs"),
+                   feat_cfg.frame_shift_ms / 1000.0, log)
+    write_model_config(a.out, feat_cfg, prior)
+    log(f"[готово] hmmdefs и config.json в {a.out}. Для распознавания добавьте ЯМ и словарь: "
+        f"python -m ruasr pack --model {a.out} --lm lm.arpa.gz --lexicon lexicon.txt")
+
+
+def cmd_pack(a):
+    from .model import ASRModel, attach
+    attach(a.model, a.lm, a.lexicon)
+    m = ASRModel.load(a.model)
+    log(f"[готово] модель {a.model} полная: {len(m.lexicon)} слов в словаре, ЯМ порядка {m.lm.order}")
+
+
+# ============================================================================ распознавание
+def _load(a):
+    from .model import ASRModel
+    model = ASRModel.load(a.model)
+    cfg = from_dict(DecoderConfig, to_dict(model.decoder_cfg))
+    for name in ("beam", "lm_scale", "word_penalty", "sil_prob"):
+        v = getattr(a, name, None)
+        if v is not None:
+            setattr(cfg, name, v)
+    return model, cfg
+
+
+def cmd_recognize(a):
+    model, cfg = _load(a)
+    rec = model.recognizer(cfg)
+    n = int(rec.sample_rate * a.chunk_ms / 1000)
+    for path in a.files:
+        wav = load_audio(path, rec.sample_rate)
+        rec.reset()
+        last = ""
+        for i in range(0, len(wav), n):
+            rec.accept_waveform(wav[i:i + n])
+            if a.partials:
+                p = rec.partial()
+                if p != last:
+                    print(f"  … {p}", file=sys.stderr)
+                    last = p
+        res = rec.finalize()
+        print(f"{path}\t{res.text}" + (f"\tRTF={res.rtf:.3f}" if a.rtf else ""))
+
+
+def cmd_devices(a):
+    from .sources import list_input_devices
+    for line in list_input_devices():
+        print(line)
+
+
+def cmd_live(a):
+    from .endpoint import Segmenter
+    from .sources import FileSource, MicrophoneSource, StdinSource
+    model, cfg = _load(a)
+    rec = model.recognizer(cfg)
+    sr = rec.sample_rate
+    if a.source == "mic":
+        src = MicrophoneSource(a.device, sr, a.block_ms)
+        log(f"Микрофон: {src.device_name} (захват {src.capture_sr} Гц). Говорите. Ctrl+C — выход.")
+    elif a.source == "file":
+        if not a.file:
+            sys.exit("--source file требует --file путь.wav")
+        src = FileSource(a.file, sr, a.block_ms, realtime=a.realtime)
+    else:
+        src = StdinSource(sr, a.block_ms)
+    seg = Segmenter(sr, end_silence_s=a.end_silence, max_utt_s=a.max_utt)
+    out_f = open(a.output, "a", encoding="utf-8") if a.output else None
+    tty = sys.stdout.isatty()
+    tot_audio = tot_proc = 0.0
+    state = {"in": False, "last": ""}
+
+    def finish():
+        nonlocal tot_audio, tot_proc
+        res = rec.finalize()
+        tot_audio += res.audio_sec
+        tot_proc += res.proc_sec
+        if tty:
+            sys.stdout.write("\r" + " " * 100 + "\r")
+        if res.text:
+            print(f"[{time.strftime('%H:%M:%S')}] {res.text}" + (f"   (RTF {res.rtf:.2f})" if a.rtf else ""), flush=True)
+            if out_f:
+                out_f.write(res.text + "\n")
+                out_f.flush()
+        rec.reset()
+        state.update({"in": False, "last": ""})
+
+    def handle(events):
+        for ev, audio in events:
+            if ev == "start":
+                rec.reset()
+                state["in"] = True
+                rec.accept_waveform(audio)
+            elif ev == "audio" and state["in"]:
+                rec.accept_waveform(audio)
+            elif ev == "end" and state["in"]:
+                finish()
+
+    try:
+        for chunk in src:
+            handle(seg.push(chunk))
+            if state["in"] and tty and a.partials:
+                p = rec.partial()
+                if p != state["last"]:
+                    sys.stdout.write("\r" + ("… " + p)[:99].ljust(100))
+                    sys.stdout.flush()
+                    state["last"] = p
+        handle(seg.flush())
+    except KeyboardInterrupt:
+        handle(seg.flush())
+    finally:
+        src.close()
+        if out_f:
+            out_f.close()
+    if tot_audio > 0:
+        log(f"Итого: аудио {tot_audio:.1f} с, обработка {tot_proc:.1f} с, RTF = {tot_proc / tot_audio:.3f}")
+    if a.source == "mic" and (src.dropped_blocks or src.overflows):
+        log(f"Внимание: потеряно блоков {src.dropped_blocks}, переполнений входа {src.overflows} — система не успевает")
+
+
+def cmd_evaluate(a):
+    from .model import recognize_waveform
+    model, cfg = _load(a)
+    rec = model.recognizer(cfg)
+    utts = load_data_dir(a.data, need_text=True)
+    if a.limit:
+        utts = utts[:a.limit]
+    refs, hyps, tot_a, tot_p = [], [], 0.0, 0.0
+    out = open(a.out, "w", encoding="utf-8") if a.out else None
+    for i, u in enumerate(utts):
+        ref = " ".join(normalize_text(u.text, a.yo_to_ye))
+        res = recognize_waveform(rec, load_audio(u.wav, rec.sample_rate), a.chunk_ms)
+        refs.append(ref)
+        hyps.append(res.text)
+        tot_a += res.audio_sec
+        tot_p += res.proc_sec
+        if out:
+            out.write(f"{u.id}\t{ref}\t{res.text}\n")
+        if i < a.show:
+            print(f"REF: {ref}\nHYP: {res.text}\n")
+    if out:
+        out.close()
+    print(f"Записей: {len(refs)}   аудио: {tot_a:.1f} с")
+    print(f"CER = {100 * cer(refs, hyps):.2f}%    WER = {100 * wer(refs, hyps):.2f}%    "
+          f"RTF = {tot_p / max(tot_a, 1e-9):.3f}  ({'быстрее' if tot_p < tot_a else 'МЕДЛЕННЕЕ'} реального времени)")
+
+
+def cmd_tune(a):
+    from .decoder import StreamingDecoder
+    from .features import FeatureExtractor
+    from .model import ASRModel, write_model_config
+    model = ASRModel.load(a.model)
+    utts = load_data_dir(a.data, need_text=True)[:a.limit] if a.limit else load_data_dir(a.data, need_text=True)
+    fe = FeatureExtractor(model.feat_cfg, model.cmn_prior)
+    refs, emis = [], []
+    log(f"Предвычисление акустических оценок для {len(utts)} записей ...")
+    for u in utts:
+        emis.append(model.scorer.log_likelihoods(fe.extract(load_audio(u.wav, model.feat_cfg.sample_rate))))
+        refs.append(" ".join(normalize_text(u.text, a.yo_to_ye)))
+    best = None
+    for ls in parse_list(a.lm_scale):
+        for wp in parse_list(a.word_penalty):
+            cfg = from_dict(DecoderConfig, to_dict(model.decoder_cfg))
+            cfg.lm_scale, cfg.word_penalty = ls, wp
+            dec = StreamingDecoder(model.tree, model.lm, cfg)
+            hyps = []
+            for e in emis:
+                dec.reset()
+                dec.advance(e)
+                hyps.append(dec.finalize().text)
+            c, w = cer(refs, hyps), wer(refs, hyps)
+            print(f"lm_scale={ls:<6g} word_penalty={wp:<6g}  CER={100 * c:6.2f}%  WER={100 * w:6.2f}%", flush=True)
+            if best is None or c < best[0]:
+                best = (c, ls, wp)
+    print(f"\nЛучшее: lm_scale={best[1]:g}, word_penalty={best[2]:g}  (CER {100 * best[0]:.2f}%)")
+    if a.save:
+        model.decoder_cfg.lm_scale, model.decoder_cfg.word_penalty = best[1], best[2]
+        write_model_config(a.model, model.feat_cfg, model.cmn_prior, model.decoder_cfg)
+        log(f"Сохранено в {a.model}/config.json")
+
+
+# ============================================================================ аргументы
+def _decoder_args(p):
+    p.add_argument("--beam", type=float)
+    p.add_argument("--lm-scale", dest="lm_scale", type=float)
+    p.add_argument("--word-penalty", dest="word_penalty", type=float)
+    p.add_argument("--sil-prob", dest="sil_prob", type=float)
+
+
+def _text_args(p):
+    p.add_argument("--data", action="append", default=[], help="data-директория Kaldi (берутся транскрипции из text), можно несколько")
+    p.add_argument("--text", action="append", default=[], help="текстовый файл (предложение в строке), можно несколько")
+    p.add_argument("--yo-to-ye", action="store_true", help="заменять ё на е")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="ruasr", description="Локальное потоковое распознавание русской речи (GMM-HMM)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("features", help="wav.scp -> признаки HTK")
+    p.add_argument("--data", required=True, help="data-директория Kaldi (wav.scp)")
+    p.add_argument("--out", required=True, help="папка признаков")
+    p.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    p.set_defaults(fn=cmd_features)
+
+    p = sub.add_parser("lexicon", help="словарь произношений (G2P)")
+    _text_args(p)
+    p.add_argument("--lm", help="добавить слова из ЯМ (ARPA)")
+    p.add_argument("--max-vocab", type=int, default=0, help="для --lm: взять N самых частых слов")
+    p.add_argument("--dict", help="свои произношения «слово ф1 ф2 ...» (приоритетнее G2P)")
+    p.add_argument("--out", required=True)
+    p.set_defaults(fn=cmd_lexicon)
+
+    p = sub.add_parser("lm", help="языковая модель (ARPA)")
+    _text_args(p)
+    p.add_argument("--order", type=int, default=3)
+    p.add_argument("--min-count", type=int, default=1)
+    p.add_argument("--max-vocab", type=int, default=0, help="оставить N самых частых слов (рекомендуется ≤20000)")
+    p.add_argument("--out", required=True, help="файл .arpa или .arpa.gz")
+    p.set_defaults(fn=cmd_lm)
+
+    p = sub.add_parser("train", help="обучить акустическую модель")
+    p.add_argument("--data", required=True, help="data-директория Kaldi (wav.scp, text)")
+    p.add_argument("--feats", required=True, help="папка, созданная командой features")
+    p.add_argument("--lexicon", required=True, help="словарь с произношениями всех слов транскрипций")
+    p.add_argument("--out", required=True, help="папка модели")
+    p.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    p.add_argument("--mixtures", help="расписание числа гауссиан, напр. 1,2,4,8,16")
+    p.add_argument("--iters", help="итерации на этап, напр. 6,4,4,4,6")
+    p.add_argument("--yo-to-ye", action="store_true")
+    p.set_defaults(fn=cmd_train)
+
+    p = sub.add_parser("pack", help="добавить в папку модели ЯМ и словарь")
+    p.add_argument("--model", required=True)
+    p.add_argument("--lm", help="файл ARPA")
+    p.add_argument("--lexicon", help="словарь для распознавания (обычно слова из ЯМ)")
+    p.set_defaults(fn=cmd_pack)
+
+    p = sub.add_parser("recognize", help="распознать WAV-файл(ы)")
+    p.add_argument("--model", required=True)
+    p.add_argument("files", nargs="+")
+    p.add_argument("--chunk-ms", type=float, default=100.0)
+    p.add_argument("--partials", action="store_true")
+    p.add_argument("--rtf", action="store_true")
+    _decoder_args(p)
+    p.set_defaults(fn=cmd_recognize)
+
+    p = sub.add_parser("live", help="распознавание в реальном времени")
+    p.add_argument("--model", required=True)
+    p.add_argument("--source", choices=["mic", "file", "stdin"], default="mic")
+    p.add_argument("--device", help="индекс или часть названия устройства (см. devices)")
+    p.add_argument("--file")
+    p.add_argument("--realtime", action="store_true", help="для файла: подавать в темпе реального времени")
+    p.add_argument("--block-ms", type=float, default=100.0)
+    p.add_argument("--end-silence", type=float, default=0.8, help="пауза (с), завершающая фразу")
+    p.add_argument("--max-utt", type=float, default=30.0)
+    p.add_argument("--no-partials", dest="partials", action="store_false")
+    p.add_argument("--rtf", action="store_true")
+    p.add_argument("--output", help="дописывать распознанные фразы в файл")
+    _decoder_args(p)
+    p.set_defaults(fn=cmd_live, partials=True)
+
+    p = sub.add_parser("evaluate", help="CER / WER / RTF")
+    p.add_argument("--model", required=True)
+    p.add_argument("--data", required=True, help="data-директория Kaldi (wav.scp, text)")
+    p.add_argument("--limit", type=int)
+    p.add_argument("--show", type=int, default=5)
+    p.add_argument("--out", help="TSV: utt-id, эталон, гипотеза")
+    p.add_argument("--chunk-ms", type=float, default=100.0)
+    p.add_argument("--yo-to-ye", action="store_true")
+    _decoder_args(p)
+    p.set_defaults(fn=cmd_evaluate)
+
+    p = sub.add_parser("tune", help="подбор lm_scale / word_penalty")
+    p.add_argument("--model", required=True)
+    p.add_argument("--data", required=True)
+    p.add_argument("--lm-scale", dest="lm_scale", default="4,7,10,14,20")
+    p.add_argument("--word-penalty", dest="word_penalty", default="-20,-10,0,10,20")
+    p.add_argument("--limit", type=int)
+    p.add_argument("--save", action="store_true")
+    p.add_argument("--yo-to-ye", action="store_true")
+    p.set_defaults(fn=cmd_tune)
+
+    p = sub.add_parser("devices", help="список микрофонов")
+    p.set_defaults(fn=cmd_devices)
+
+    args = ap.parse_args(argv)
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()
