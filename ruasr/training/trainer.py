@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import time
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 
 import numpy as np
 
@@ -123,7 +124,8 @@ def update_model(model: AcousticModel, st: Stats, cfg: TrainConfig, gvar: np.nda
         model.trans_self = np.where(n >= 1, np.clip((st.n_self + 0.5) / (n + 1.0), 0.05, 0.95), model.trans_self)
 
 
-def train_acoustic(items, phones, dim, cfg, frame_shift_s=0.01, log=print, on_iteration=None):
+def train_acoustic(items, phones, dim, cfg, frame_shift_s=0.01, log=print, on_iteration=None,
+                   restored=None, flat_only=False):
     """items contains (frame reference, word sequences of HMM IDs)."""
     data = []
     skipped = 0
@@ -147,48 +149,70 @@ def train_acoustic(items, phones, dim, cfg, frame_shift_s=0.01, log=print, on_it
     cache.clear()
     gmean = s1 / n
     gvar = np.maximum(s2 / n - gmean ** 2, 1e-4)
-    model = AcousticModel(phones, dim, 1)
-    model.init_flat(gmean, gvar)
+    if restored is None:
+        model = AcousticModel(phones, dim, 1)
+        model.init_flat(gmean, gvar)
+        completed = 0
+    else:
+        model, completed = restored
+        if model.phones != phones or model.dim != dim:
+            raise ValueError("incompatible restored model")
 
     def run(uniform: bool) -> Stats:
         S, M, D = model.means.shape
         m = dict(weights=model.weights, means=model.means, vars=model.vars,
-                 bank=model.bank, sil_id=model.sil_id)
+                 bank=model.bank, sil_id=model.sil_hmm_id)
         total = Stats(S, M, D, len(m["bank"].transitions) * m["bank"].pdf_ids.shape[1])
         if cfg.n_jobs > 1:
             k = cfg.n_jobs * 4
             jobs = [(data[i::k], m, to_dict(cfg), uniform) for i in range(k) if data[i::k]]
-            with ProcessPoolExecutor(cfg.n_jobs) as ex:
-                for st in ex.map(_worker, jobs):
-                    total.add(st)
+            for st in ex.map(_worker, jobs):
+                total.add(st)
         else:
             total.add(_worker((data, m, to_dict(cfg), uniform)))
+        if not np.isfinite(total.score) or not np.isclose(total.occ.sum(), total.frames, rtol=1e-6):
+            raise ArithmeticError("invalid likelihood or posterior mass")
         if not total.frames:
             raise RuntimeError("Нет достижимых выравниваний")
         return total
 
-    log("[обучение] плоский старт, равномерная сегментация")
-    update_model(model, run(True), cfg, gvar)
-    for n_mix, n_iter in zip(cfg.mixtures, cfg.iters):
-        while model.n_mix < n_mix:
-            model.split_mixtures()
-        for it in range(n_iter):
-            t0 = time.time()
-            st = run(False)
+    with (ProcessPoolExecutor(cfg.n_jobs) if cfg.n_jobs > 1 else nullcontext()) as ex:
+        if restored is None:
+            log("Flat start")
+            start = time.monotonic()
+            st = run(True)
             update_model(model, st, cfg, gvar)
-            log(f"[обучение] гауссиан/состояние={model.n_mix:<3d} итерация {it + 1}/{n_iter}  "
-                f"ср. логправдоподобие/кадр = {st.score / max(st.frames, 1):8.3f}  записей={st.utts} "
-                f"(сбоев выравнивания: {st.failed})  {time.time() - t0:.0f} с")
             if on_iteration:
-                on_iteration(model, it + 1, st)
-    return model
+                on_iteration(model, 0, 0, st, time.monotonic() - start)
+        if flat_only:
+            return model
+        step = 0
+        for stage, (n_mix, n_iter) in enumerate(zip(cfg.mixtures, cfg.iters), 1):
+            for it in range(n_iter):
+                step += 1
+                if step <= completed:
+                    continue
+                while model.n_mix < n_mix:
+                    model.split_mixtures()
+                if model.n_mix != n_mix:
+                    raise ValueError("mixture schedule must increase by powers of two")
+                t0 = time.time()
+                st = run(False)
+                update_model(model, st, cfg, gvar)
+                log(f"[обучение] гауссиан/состояние={model.n_mix:<3d} итерация {it + 1}/{n_iter}  "
+                    f"ср. логправдоподобие/кадр = {st.score / max(st.frames, 1):8.3f}  записей={st.utts} "
+                    f"(сбоев выравнивания: {st.failed})  {time.time() - t0:.0f} с")
+                if on_iteration:
+                    on_iteration(model, stage, it + 1, st, time.time() - t0)
+        return model
 
 
 def frame_alignments(model, items, sil_prob):
     """Reuse the existing Viterbi path for the optional frame export."""
     cache = {}
+    sil = model.sil_hmm_id
     for uid, (ref, words) in items:
-        g = compile_graph(words, model.sil_id, model.bank, sil_prob)
+        g = compile_graph(words, sil, model.bank, sil_prob)
         ids, inv = np.unique(g.pid, return_inverse=True)
         scores = comp_loglik(ref.read(cache).astype(float), model.weights[ids],
                              model.means[ids], model.vars[ids])

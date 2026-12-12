@@ -1,16 +1,9 @@
 """Shared frontend contract for caches, snapshots and inference."""
-import hashlib
-import json
-
 import numpy as np
 
-from ruasr.config import FeatureConfig, to_dict
+from ruasr.config import FeatureConfig, digest, to_dict
 
 ORDER = "static,delta,delta2:c1..cN-1,c0"
-
-
-def digest(obj):
-    return hashlib.sha256(json.dumps(obj, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
 def frontend(cfg, prior):

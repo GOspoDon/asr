@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from ruasr.config import load_json, save_json
-from .manifest import digest, frontend, parse_frontend
+from ruasr.config import digest, load_json, save_json
+from .manifest import frontend, parse_frontend
 
 VERSION = 1
 HEADER = "utt_id\tshard_id\toffset\tnum_frames"

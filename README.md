@@ -10,6 +10,41 @@ pip install -r requirements.txt     # numpy; scipy (желательно); sound
 # Linux, микрофон:  sudo apt install libportaudio2
 ```
 
+## Реальная речь Golos, этап 2
+
+Из корня проекта в активированном окружении Python 3.11+ выполните следующие команды. В Windows с локальным окружением можно заменить python на `.venv\Scripts\python.exe`.
+
+```bash
+python -m pip install -r requirements-golos.txt
+python scripts/prepare_golos.py --download
+python scripts/train_mono.py E00
+python scripts/train_mono.py E01
+```
+
+Если Parquet уже есть в data/raw/golos10h, используйте `python scripts/prepare_golos.py --source data/raw/golos10h` вместо скачивания. См. [подробный протокол](docs/golos.md) и [результаты](docs/BASELINE.md).
+
+Продолжение после остановки и примеры отдельных стадий
+
+```bash
+python scripts/train_mono.py E00 --resume
+python scripts/train_mono.py E01 --resume
+python scripts/train_mono.py E01 --resume --start em --end align
+python scripts/train_mono.py E01 --start evaluate --end evaluate
+```
+
+## Этап 3. Трифонная акустика
+
+Требуются сохранённые результаты E00 и E01, исходные индексы Golos, признаки и монофонные выравнивания. [Протокол E02](docs/triphones.md) описывает все стадии, [форматы](docs/formats.md) задают схему вопросов и дерева.
+
+```bash
+python -m unittest discover -s tests
+python scripts/train_tri.py smoke --check-parity
+python scripts/train_tri.py E02 --check-parity
+python scripts/train_tri.py E02 --resume
+```
+
+Последняя команда предназначена для продолжения существующего эксперимента. В `models/tri_v1` сохраняются контекстная акустика, вопросы и дерево. Выравнивания и сравнение условного правдоподобия с E01 находятся в `experiments/E02`. Для команд recognize и live пока используйте `models/mono_v1`. Контекстный декодер запланирован отдельно.
+
 ## Быстрая проверка без данных
 
 ```bash
@@ -24,25 +59,25 @@ python tools/make_toy_corpus.py --out data/toy --n-train 8 --n-dev 1 --n-lm 100 
 python -m ruasr features --data data/toy/train --out features/toy --jobs 1 --shard-mib 256
 python -m ruasr lexicon --data data/toy/train --out data/toy/lexicon.txt
 python -m ruasr lm --text data/toy/lm_text.txt --data data/toy/train --out data/toy/lm.arpa.gz
-python -m ruasr train --data data/toy/train --feats features/toy --lexicon data/toy/lexicon.txt --out models/mono_v1 --experiment experiments/mono_v1 --jobs 1 --algorithm baum-welch --mixtures 1 --iters 1
-python -m ruasr pack --model models/mono_v1 --lm data/toy/lm.arpa.gz --lexicon data/toy/lexicon.txt
-python -m ruasr recognize --model models/mono_v1 data/toy/wav/dev_00000.wav
-python -m ruasr evaluate --model models/mono_v1 --data data/toy/dev --metrics experiments/mono_v1/metrics.json
+python -m ruasr train --data data/toy/train --feats features/toy --lexicon data/toy/lexicon.txt --out models/toy --experiment experiments/toy --jobs 1 --algorithm baum-welch --mixtures 1 --iters 1
+python -m ruasr pack --model models/toy --lm data/toy/lm.arpa.gz --lexicon data/toy/lexicon.txt
+python -m ruasr recognize --model models/toy data/toy/wav/dev_00000.wav
+python -m ruasr evaluate --model models/toy --data data/toy/dev --metrics experiments/toy/metrics.json
 ```
 
-Кеш проверяется по списку и метаданным аудио и параметрам frontend. Для пересборки укажите новый каталог. Снимки параметров и финальные выравнивания пишутся только с --experiment. Автоматическое возобновление пока отсутствует.
+Кеш проверяется по списку и метаданным аудио и параметрам frontend. Для пересборки укажите новый каталог. Снимки параметров и финальные выравнивания пишутся только с --experiment. Для продолжения добавьте --resume к исходной команде train с тем же --experiment.
 
-## Реальные данные (Common Voice, русский)
+## Другой корпус (Common Voice, русский)
 ```bash
-python tools/commonvoice_to_kaldi.py --cv-dir cv --out data --max-train 5000 --max-dev 500 --max-test 500   # нужен ffmpeg
-python -m ruasr features --data data/train --out features/train --jobs 4
-python -m ruasr lexicon  --data data/train --out data/lex_train.txt
-python -m ruasr lm       --text data/lm_text.txt --data data/train --max-vocab 15000 --out data/lm.arpa.gz
+python tools/commonvoice_to_kaldi.py --cv-dir cv --out data/cv --max-train 5000 --max-dev 500 --max-test 500   # нужен ffmpeg
+python -m ruasr features --data data/cv/train --out features/commonvoice --jobs 4
+python -m ruasr lexicon  --data data/cv/train --out data/lex_train.txt
+python -m ruasr lm       --text data/cv/lm_text.txt --data data/cv/train --max-vocab 15000 --out data/lm.arpa.gz
 python -m ruasr lexicon  --lm data/lm.arpa.gz --out data/lex_decode.txt
-python -m ruasr train    --data data/train --feats features/train --lexicon data/lex_train.txt --out models/mono_v1 --jobs 4
-python -m ruasr pack     --model models/mono_v1 --lm data/lm.arpa.gz --lexicon data/lex_decode.txt
-python -m ruasr tune     --model models/mono_v1 --data data/dev --save
-python -m ruasr evaluate --model models/mono_v1 --data data/test
+python -m ruasr train    --data data/cv/train --feats features/commonvoice --lexicon data/lex_train.txt --out models/commonvoice --jobs 4
+python -m ruasr pack     --model models/commonvoice --lm data/lm.arpa.gz --lexicon data/lex_decode.txt
+python -m ruasr tune     --model models/commonvoice --data data/cv/dev --save
+python -m ruasr evaluate --model models/commonvoice --data data/cv/test
 ```
 Свои данные: подготовьте `data/{wav.scp,text}` (WAV 16 кГц моно; транскрипции словами, без цифр и латиницы).
 Свои произношения: `--dict файл` в команде `lexicon`. Готовая ЯМ (KenLM/SRILM): подставьте её ARPA в `pack --lm`.
@@ -68,4 +103,4 @@ print(rec.partial()); print(rec.finalize().text)
 
 ## Ограничения
 
-Распознавание и обучение через CLI пока монофонные. Словарь строится без ударений, числа и латиница не раскрываются. Декодер хранит одну историю, конец фразы определяется по энергии. Проверка на синтетике не даёт оценки качества русской диктовки.
+Распознавание и команда train пока монофонные. Контекстное обучение запускается через scripts/train_tri.py. Словарь строится без ударений, числа и латиница не раскрываются. Декодер хранит одну историю, конец фразы определяется по энергии. Качество на Golos относится к чтению фраз. Свободная диктовка и физический микрофон требуют отдельной проверки.

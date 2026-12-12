@@ -1,0 +1,4 @@
+-r requirements.txt
+pyarrow>=14
+soundfile>=0.12
+huggingface_hub>=0.24

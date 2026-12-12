@@ -94,7 +94,7 @@ def cmd_train(a):
     from ruasr.storage.feature_store import FeatureStore, source_key
     from ruasr.storage.acoustic_io import save_acoustic
     from ruasr.training.trainer import train_acoustic, frame_alignments
-    from ruasr.storage.experiment import Experiment
+    from ruasr.storage.experiment import Experiment, identity
     utts = load_data_dir(a.data)
     source = source_key(utts)
     store = FeatureStore(a.feats, source)
@@ -114,20 +114,43 @@ def cmd_train(a):
             ids.append(u.id)
             items.append((feats[u.id], [[p2i[p] for p in lex.prons[w][0]] for w in toks]))
     log(f"[данные] записей для обучения: {len(items)} (нет признаков: {no_feats}; нет произношения/цифры/латиница: {no_pron})")
-    tcfg = TrainConfig(n_jobs=a.jobs, algorithm=a.algorithm)
+    tcfg = TrainConfig(n_jobs=a.jobs, algorithm=a.algorithm, seed=a.seed)
     if a.mixtures:
         tcfg.mixtures = parse_list(a.mixtures, int)
     if a.iters:
         tcfg.iters = parse_list(a.iters, int)
     if len(tcfg.iters) != len(tcfg.mixtures):
         sys.exit("--iters и --mixtures должны быть одной длины")
+    if (not tcfg.mixtures or any(n <= 0 or n & (n - 1) for n in tcfg.mixtures)
+            or tcfg.mixtures != sorted(tcfg.mixtures) or min(tcfg.iters) < 1 or a.jobs < 1):
+        raise ValueError("invalid mixture schedule, iteration count or jobs")
     os.makedirs(a.out, exist_ok=True)
-    run = Experiment(a.experiment, tcfg, feat_cfg, prior, source) if a.experiment else None
-    model = train_acoustic(items, phones, feat_cfg.feat_dim, tcfg,
-                           feat_cfg.frame_shift_ms / 1000.0, log, run.checkpoint if run else None)
-    save_acoustic(a.out, model, feat_cfg, prior)
-    if run:
+    if (a.resume or a.phase != "all") and not a.experiment:
+        raise ValueError("resume and phases require --experiment")
+    run = None
+    if a.experiment:
+        inputs = identity(a.data, a.feats, a.lexicon, source, phones, a.yo_to_ye)
+        run = Experiment(a.experiment, tcfg, feat_cfg, prior, inputs, a.resume)
+    restored = run.restore() if run else None
+    if a.phase == "flat" and restored:
+        log(f"Flat start already complete (step {run.step})")
+        return
+    if a.phase == "align":
+        if not restored or run.step != sum(tcfg.iters):
+            raise ValueError("alignment requires completed training")
+        model = restored[0]
+    else:
+        model = train_acoustic(items, phones, feat_cfg.feat_dim, tcfg,
+                               feat_cfg.frame_shift_ms / 1000.0, log, run.checkpoint if run else None,
+                               restored, a.phase == "flat")
+        if a.phase == "flat":
+            return
+        save_acoustic(a.out, model, feat_cfg, prior)
+    if run and a.phase in ("all", "align"):
         run.alignments(frame_alignments(model, zip(ids, items), tcfg.sil_prob))
+    if a.phase == "align":
+        log(f"Alignments: {run.root / 'alignments'}")
+        return
     log(f"[готово] acoustic.npz и config.json в {a.out}. Для распознавания добавьте ЯМ и словарь: "
         f"python -m ruasr pack --model {a.out} --lm lm.arpa.gz --lexicon lexicon.txt")
 
@@ -245,18 +268,41 @@ def cmd_live(a):
         log(f"Внимание: потеряно блоков {src.dropped_blocks}, переполнений входа {src.overflows} — система не успевает")
 
 
-def cmd_evaluate(a):
+def _init_eval(model_dir, cfg, chunk_ms):
+    from ruasr.runtime.model import ASRModel
+    global _eval_rec, _eval_chunk
+    _eval_rec = ASRModel.load(model_dir).recognizer(cfg)
+    _eval_chunk = chunk_ms
+
+
+def _eval_one(wav):
     from ruasr.runtime.model import recognize_waveform
+    return recognize_waveform(_eval_rec, load_audio(wav, _eval_rec.sample_rate), _eval_chunk)
+
+
+def _evaluate_rows(model, cfg, a, utts):
+    from concurrent.futures import ProcessPoolExecutor
+    from ruasr.runtime.model import recognize_waveform
+    if a.jobs == 1:
+        rec = model.recognizer(cfg)
+        for u in utts:
+            yield recognize_waveform(rec, load_audio(u.wav, rec.sample_rate), a.chunk_ms)
+    else:
+        with ProcessPoolExecutor(a.jobs, initializer=_init_eval,
+                                 initargs=(a.model, cfg, a.chunk_ms)) as pool:
+            yield from pool.map(_eval_one, (u.wav for u in utts))
+
+
+def cmd_evaluate(a):
     model, cfg = _load(a)
-    rec = model.recognizer(cfg)
+    start = time.monotonic()
     utts = load_data_dir(a.data, need_text=True)
     if a.limit:
         utts = utts[:a.limit]
     refs, hyps, tot_a, tot_p = [], [], 0.0, 0.0
     out = open(a.out, "w", encoding="utf-8") if a.out else None
-    for i, u in enumerate(utts):
+    for i, (u, res) in enumerate(zip(utts, _evaluate_rows(model, cfg, a, utts))):
         ref = " ".join(normalize_text(u.text, a.yo_to_ye))
-        res = recognize_waveform(rec, load_audio(u.wav, rec.sample_rate), a.chunk_ms)
         refs.append(ref)
         hyps.append(res.text)
         tot_a += res.audio_sec
@@ -269,7 +315,12 @@ def cmd_evaluate(a):
         out.close()
     if a.metrics:
         from ruasr.config import save_json
+        words = [w for ref in refs for w in ref.split()]
+        missing = sum(w not in model.lexicon for w in words)
         save_json(a.metrics, dict(utterances=len(refs), cer=cer(refs, hyps), wer=wer(refs, hyps),
+                                  jobs=a.jobs, wall_s=time.monotonic() - start,
+                                  audio_s=tot_a, processing_s=tot_p, oov=missing / max(len(words), 1),
+                                  words=len(words), unknown=missing,
                                   rtf=tot_p / max(tot_a, 1e-9)))
     print(f"Записей: {len(refs)}   аудио: {tot_a:.1f} с")
     print(f"CER = {100 * cer(refs, hyps):.2f}%    WER = {100 * wer(refs, hyps):.2f}%    "
@@ -363,6 +414,9 @@ def main(argv=None):
     p.add_argument("--algorithm", choices=["viterbi", "baum-welch"], default="viterbi")
     p.add_argument("--yo-to-ye", action="store_true")
     p.add_argument("--experiment", help="новый каталог для checkpoints, истории и выравниваний")
+    p.add_argument("--resume", action="store_true")
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--phase", choices=["all", "flat", "em", "align"], default="all")
     p.set_defaults(fn=cmd_train)
 
     p = sub.add_parser("pack", help="добавить в папку модели ЯМ и словарь")
@@ -404,6 +458,7 @@ def main(argv=None):
     p.add_argument("--chunk-ms", type=float, default=100.0)
     p.add_argument("--yo-to-ye", action="store_true")
     _decoder_args(p)
+    p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--metrics", help="файл метрик JSON")
     p.set_defaults(fn=cmd_evaluate)
 

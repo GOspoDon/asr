@@ -18,22 +18,25 @@
 - [x] Ввести версионированные NPY shards, TSV, mmap и сверку параметров frontend и исходных записей.
 - [x] Перевести основной цикл на NPZ, сохранить общие PDF, матрицы и контексты. Проверить численную эквивалентность.
 - [x] Проверить короткий цикл на синтетике, обновить [архитектуру](architecture.md) и [форматы](formats.md).
-- [ ] Согласовать новый конвейер обучения перед дальнейшей разработкой.
+- [x] Согласован новый конвейер монофонного обучения.
 
 ## 2. Baum–Welch и монофонный цикл
-- [ ] Реализовать accumulation и M-step для GMM и переходов, учитывая общие PDF. Проверить Gaussian likelihood против независимой формулы, posterior, floors, low occupancy, splitting. Проверять неубывание likelihood на игрушечном EM без ограничений и splitting; на реальном корпусе логировать отклонения.
-- [ ] Реализовать resume с полным состоянием эксперимента и seed. Снимки параметров, статистика кадров и журнал уже доступны через --experiment. Не хранить все posterior корпуса в памяти.
-- [ ] На 15–30 мин реальной речи пройти features → lexicon → mono training → alignment → pack → recognize/evaluate. Начать с 1–2 Gaussian. Сохранить результат.
+- [x] Реализовать accumulation и M-step для GMM и переходов, учитывая общие PDF. Проверить Gaussian likelihood против независимой формулы, posterior, floors, low occupancy, splitting. Проверять неубывание likelihood на игрушечном EM без ограничений и splitting; на реальном корпусе логировать отклонения.
+- [x] Реализовать resume с полным состоянием эксперимента и seed. Снимки параметров, статистика кадров и журнал уже доступны через --experiment. Не хранить все posterior корпуса в памяти.
+- [x] На 15–30 мин реальной речи пройти features → lexicon → mono training → alignment → pack → recognize/evaluate. Начать с 1–2 Gaussian. Сохранить результат.
 - [x] Экспортировать монофонные frame-level alignments с utterance ID, phone/context, state position, границами слов и PDF.
+- [x] Обучить E01 на полном очищенном train Golos, сохранить модель и проверить все монофонные выравнивания. [Протокол](golos.md) и [результаты](BASELINE.md).
 
 ## 3. Трифоны и state tying
-- [ ] Реализовать context expansion, сначала within-word, с едиными boundary conventions. Затем cross-word в согласованной версии trainer/decoder.
-- [ ] Собрать occupancy, first/second moments по контекстам из монофонных выравниваний.
-- [ ] Реализовать вопросы русского языка (гласные, согласные, мягкость, звонкость, место/способ образования, silence/boundary; сверить с фактическим phone inventory). Дерево по central phone/state position, ML gain, minimum occupancy, leaf cap.
-- [ ] Инициализировать PDF листьев из pooled statistics или монофонов, повторить EM. Проверить unseen triphone lookup и совместное обновление PDF.
-- [ ] На smoke corpus обучить tied-state модель, сохранить и загрузить без изменения scores. Проверить общие PDF и переходы в NPZ вместе с tree.json и questions.json.
+- [x] Реализовать внутрисловное расширение с общей политикой границ и тишины.
+- [x] Собрать occupancy, first/second moments по контекстам из монофонных выравниваний.
+- [x] Реализовать вопросы русского языка (гласные, согласные, мягкость, звонкость, место/способ образования, silence/boundary; сверить с фактическим phone inventory). Дерево по central phone/state position, ML gain, minimum occupancy, leaf cap.
+- [x] Инициализировать PDF листьев из pooled statistics или монофонов, повторить EM. Проверить unseen triphone lookup и совместное обновление PDF.
+- [x] На smoke corpus обучить tied-state модель, сохранить и загрузить с проверкой scores в пределах точности float32. Проверить общие PDF и переходы в NPZ вместе с tree.json и questions.json.
+- [x] Выполнить [E02](triphones.md) на train Golos и проверить условное правдоподобие на полном dev. [Результаты](BASELINE.md).
 
 ## 4. Контекстный декодер
+- [ ] Согласовать межсловные контексты в trainer и decoder после внутрисловного декодера.
 - [ ] Перенести или реализовать несколько LM histories, recombination по эквивалентному состоянию поиска, beam pruning, EOS, backtrace. Использовать текущий trie там, где он совместим с контекстом.
 - [ ] Реализовать within-word triphone decoding, затем cross-word lookahead/branching, согласованное с обучением. Не выдавать монофонный fallback за полноценное трифонное декодирование.
 - [ ] Тесты на игрушечных графах: глобально лучший путь, омонимы, позднее преимущество LM, правый контекст, silence, EOS, pruning disabled vs exhaustive.

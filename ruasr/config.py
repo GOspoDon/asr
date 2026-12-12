@@ -1,6 +1,7 @@
 """Конфигурация: dataclass'ы, сохраняются в model/config.json."""
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import asdict, dataclass, fields
 from typing import List, Optional
@@ -39,6 +40,7 @@ class TrainConfig:
     max_utt_sec: float = 30.0
     n_jobs: int = 1
     algorithm: str = "viterbi"
+    seed: int = 42
 
     def __post_init__(self):
         if self.mixtures is None:
@@ -76,3 +78,7 @@ def save_json(path, obj) -> None:
 def load_json(path):
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def digest(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, allow_nan=False).encode()).hexdigest()

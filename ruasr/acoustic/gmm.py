@@ -68,6 +68,14 @@ class AcousticModel:
     sil_id = property(lambda self: self.phones.index("sil"))
     phone_to_id = property(lambda self: {p: i for i, p in enumerate(self.phones)})
 
+    @property
+    def sil_hmm_id(self):
+        target = (-1, self.sil_id, -1)
+        ids = np.flatnonzero((self.contexts == target).all(1))
+        if len(ids) != 1:
+            raise ValueError("expected one context-independent silence HMM")
+        return int(ids[0])
+
     def init_flat(self, mean: np.ndarray, var: np.ndarray) -> None:
         """Плоский старт: все состояния — одна гауссиана с глобальным средним/дисперсией."""
         self.weights = np.ones((self.n_pstates, 1))

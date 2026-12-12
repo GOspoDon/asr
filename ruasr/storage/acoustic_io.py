@@ -7,8 +7,8 @@ import numpy as np
 
 from ruasr.acoustic.gmm import AcousticModel
 from ruasr.acoustic.hmm import HMMBank
-from ruasr.config import DecoderConfig, load_json, save_json, to_dict
-from .manifest import digest, frontend, parse_frontend
+from ruasr.config import digest, DecoderConfig, load_json, save_json, to_dict
+from .manifest import frontend, parse_frontend
 
 VERSION = 1
 
