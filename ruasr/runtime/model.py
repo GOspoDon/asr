@@ -1,11 +1,4 @@
-"""Папка модели и потоковый распознаватель.
-
-Папка модели (все файлы — стандартные текстовые форматы):
-    hmmdefs       акустическая модель, HTK ASCII (ruasr/htk_hmm.py)
-    lexicon.txt   словарь произношений «слово ф1 ф2 ...»
-    lm.arpa.gz    языковая модель, ARPA (lm.arpa тоже подходит)
-    config.json   параметры признаков (FeatureConfig), начальное среднее CMN `cmn_prior` (c0..c12), параметры декодера
-"""
+"""Packaged model and streaming recognizer."""
 from __future__ import annotations
 
 import os
@@ -16,21 +9,15 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-from .acoustic import AcousticModel, AcousticScorer
-from .arpa import ArpaLM
-from .audio import to_float32
-from .config import DecoderConfig, FeatureConfig, from_dict, load_json, save_json, to_dict
-from .decoder import Hypothesis, LexiconTree, StreamingDecoder
-from .features import FeatureExtractor
-from .g2p import Lexicon
+from ruasr.acoustic.gmm import AcousticModel, AcousticScorer
+from ruasr.language.arpa import ArpaLM
+from ruasr.audio.io import to_float32
+from ruasr.config import DecoderConfig, FeatureConfig
+from ruasr.decoding.token_passing import Hypothesis, LexiconTree, StreamingDecoder
+from ruasr.features.frontend import FeatureExtractor
+from ruasr.phonetics.g2p import Lexicon
 
-FORMAT = "ruasr-model-1"
-
-
-def write_model_config(model_dir: str, feat_cfg: FeatureConfig, cmn_prior, decoder_cfg: Optional[DecoderConfig] = None) -> None:
-    save_json(os.path.join(model_dir, "config.json"),
-              {"format": FORMAT, "features": to_dict(feat_cfg), "cmn_prior": [float(x) for x in cmn_prior],
-               "decoder": to_dict(decoder_cfg or DecoderConfig())})
+from ruasr.storage.acoustic_io import load_acoustic
 
 
 def attach(model_dir: str, lm_path: Optional[str] = None, lexicon_path: Optional[str] = None) -> None:
@@ -66,13 +53,17 @@ class ASRModel:
         self.decoder_cfg = decoder_cfg or DecoderConfig()
         if acoustic.dim != feat_cfg.feat_dim:
             raise ValueError(f"Размерность гауссиан ({acoustic.dim}) не совпадает с признаками ({feat_cfg.feat_dim})")
+        ctx = acoustic.contexts
+        if (acoustic.bank.pdf_ids.shape != (len(acoustic.phones), 3)
+                or np.any(ctx[:, [0, 2]] != -1) or not np.array_equal(ctx[:, 1], np.arange(len(ctx)))):
+            raise ValueError("current decoder requires ordered three-state monophones")
         self._tree: Optional[LexiconTree] = None
         self._scorer: Optional[AcousticScorer] = None
 
     @property
     def tree(self) -> LexiconTree:
         if self._tree is None:
-            self._tree = LexiconTree(self.lexicon, self.acoustic.phone_to_id, self.acoustic.sil_id, self.acoustic.trans_self)
+            self._tree = LexiconTree(self.lexicon, self.acoustic.phone_to_id, self.acoustic.sil_id, self.acoustic.bank)
         return self._tree
 
     @property
@@ -87,7 +78,7 @@ class ASRModel:
 
     @classmethod
     def load(cls, path: str) -> "ASRModel":
-        need = {"hmmdefs": "обучение (train)", "config.json": "обучение (train)", "lexicon.txt": "pack --lexicon",
+        need = {"acoustic.npz": "обучение (train)", "config.json": "обучение (train)", "lexicon.txt": "pack --lexicon",
                 "lm": "pack --lm"}
         for f, how in need.items():
             if f == "lm":
@@ -96,11 +87,10 @@ class ASRModel:
                 ok = os.path.exists(os.path.join(path, f))
             if not ok:
                 raise FileNotFoundError(f"В папке модели {path} нет {f if f != 'lm' else 'lm.arpa[.gz]'} — добавьте: {how}")
-        cfg = load_json(os.path.join(path, "config.json"))
+        acoustic, cfg, prior, decoder = load_acoustic(path)
         lm_file = os.path.join(path, "lm.arpa.gz" if os.path.exists(os.path.join(path, "lm.arpa.gz")) else "lm.arpa")
-        return cls(AcousticModel.load(os.path.join(path, "hmmdefs")), Lexicon.load(os.path.join(path, "lexicon.txt")),
-                   ArpaLM.load(lm_file), from_dict(FeatureConfig, cfg["features"]), cfg["cmn_prior"],
-                   from_dict(DecoderConfig, cfg.get("decoder", {})))
+        return cls(acoustic, Lexicon.load(os.path.join(path, "lexicon.txt")),
+                   ArpaLM.load(lm_file), cfg, prior, decoder)
 
     def recognizer(self, decoder_cfg: Optional[DecoderConfig] = None) -> "StreamingRecognizer":
         return StreamingRecognizer(self, decoder_cfg)

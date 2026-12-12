@@ -1,10 +1,10 @@
 """Командная строка:  python -m ruasr <команда> --help
 
 Подготовка и обучение
-  features   wav.scp -> признаки HTK (.mfc) + feats.scp + frontend.json
+  features   wav.scp -> NPY + index.tsv + frontend.json
   lexicon    слова (из транскрипций / текста / ЯМ) -> словарь произношений (G2P)
   lm         текстовый корпус -> языковая модель в формате ARPA
-  train      обучить акустическую модель (hmmdefs) по признакам и транскрипциям
+  train      обучить акустическую модель (acoustic.npz) по признакам и транскрипциям
   pack       положить в папку модели языковую модель и словарь для распознавания
 Распознавание и оценка
   recognize  распознать WAV-файл(ы)
@@ -23,12 +23,12 @@ from typing import Iterable, List
 
 import numpy as np
 
-from .arpa import ArpaLM
-from .audio import load_audio
-from .config import DecoderConfig, FeatureConfig, TrainConfig, from_dict, to_dict
-from .g2p import Lexicon, all_phones, normalize_text, tokens_pronounceable
-from .kaldi_data import load_data_dir, read_kv, read_scp
-from .metrics import cer, wer
+from ruasr.language.arpa import ArpaLM
+from ruasr.audio.io import load_audio
+from ruasr.config import DecoderConfig, FeatureConfig, TrainConfig, from_dict, to_dict
+from ruasr.phonetics.g2p import Lexicon, all_phones, normalize_text, tokens_pronounceable
+from ruasr.data.kaldi import load_data_dir, read_kv
+from ruasr.evaluation.metrics import cer, wer
 
 
 def log(msg: str) -> None:
@@ -62,9 +62,9 @@ def sentences(texts: List[str], datas: List[str], yo_to_ye: bool = False) -> Lis
 
 # ============================================================================ подготовка и обучение
 def cmd_features(a):
-    from .corpus import extract_features
+    from ruasr.data.corpus import extract_features
     utts = load_data_dir(a.data)
-    extract_features(utts, a.out, FeatureConfig(), a.jobs, log)
+    extract_features(utts, a.out, FeatureConfig(), a.jobs, log, a.shard_mib)
 
 
 def cmd_lexicon(a):
@@ -74,14 +74,14 @@ def cmd_lexicon(a):
         words |= set(lm.top_words(a.max_vocab) if a.max_vocab else lm.vocab())
     if not words:
         sys.exit("Нет слов: укажите --data, --text и/или --lm")
-    from .g2p import is_russian_word
+    from ruasr.phonetics.g2p import is_russian_word
     lex, bad = Lexicon.build([w for w in words if is_russian_word(w)], Lexicon.load(a.dict) if a.dict else None)
     lex.save(a.out)
     log(f"[словарь] слов: {len(lex)} -> {a.out}" + (f" (без произношения: {len(bad)})" if bad else ""))
 
 
 def cmd_lm(a):
-    from .lm import NGramLM
+    from ruasr.language.ngram import NGramLM
     sents = sentences(a.text, a.data, a.yo_to_ye)
     if not sents:
         sys.exit("Нет предложений: укажите --text и/или --data")
@@ -91,25 +91,30 @@ def cmd_lm(a):
 
 
 def cmd_train(a):
-    from .corpus import load_frontend
-    from .model import write_model_config
-    from .train import train_acoustic
-    feat_cfg, prior = load_frontend(a.feats)
-    feats = read_scp(os.path.join(a.feats, "feats.scp"))
+    from ruasr.storage.feature_store import FeatureStore, source_key
+    from ruasr.storage.acoustic_io import save_acoustic
+    from ruasr.training.trainer import train_acoustic, frame_alignments
+    from ruasr.storage.experiment import Experiment
+    utts = load_data_dir(a.data)
+    source = source_key(utts)
+    store = FeatureStore(a.feats, source)
+    utts = [u for u in utts if u.text]
+    feat_cfg, prior, feats = store.cfg, store.prior, store.refs
     lex = Lexicon.load(a.lexicon)
     phones = all_phones()
     p2i = {p: i for i, p in enumerate(phones)}
-    items, no_feats, no_pron = [], 0, 0
-    for u in load_data_dir(a.data, need_text=True):
+    items, ids, no_feats, no_pron = [], [], 0, 0
+    for u in utts:
         toks = normalize_text(u.text, a.yo_to_ye)
         if u.id not in feats:
             no_feats += 1
         elif not toks or not all(w in lex for w in toks) or any(p not in p2i for w in toks for p in lex.prons[w][0]):
             no_pron += 1
         else:
+            ids.append(u.id)
             items.append((feats[u.id], [[p2i[p] for p in lex.prons[w][0]] for w in toks]))
     log(f"[данные] записей для обучения: {len(items)} (нет признаков: {no_feats}; нет произношения/цифры/латиница: {no_pron})")
-    tcfg = TrainConfig(n_jobs=a.jobs)
+    tcfg = TrainConfig(n_jobs=a.jobs, algorithm=a.algorithm)
     if a.mixtures:
         tcfg.mixtures = parse_list(a.mixtures, int)
     if a.iters:
@@ -117,15 +122,18 @@ def cmd_train(a):
     if len(tcfg.iters) != len(tcfg.mixtures):
         sys.exit("--iters и --mixtures должны быть одной длины")
     os.makedirs(a.out, exist_ok=True)
-    train_acoustic(items, phones, feat_cfg.feat_dim, tcfg, os.path.join(a.out, "hmmdefs"),
-                   feat_cfg.frame_shift_ms / 1000.0, log)
-    write_model_config(a.out, feat_cfg, prior)
-    log(f"[готово] hmmdefs и config.json в {a.out}. Для распознавания добавьте ЯМ и словарь: "
+    run = Experiment(a.experiment, tcfg, feat_cfg, prior, source) if a.experiment else None
+    model = train_acoustic(items, phones, feat_cfg.feat_dim, tcfg,
+                           feat_cfg.frame_shift_ms / 1000.0, log, run.checkpoint if run else None)
+    save_acoustic(a.out, model, feat_cfg, prior)
+    if run:
+        run.alignments(frame_alignments(model, zip(ids, items), tcfg.sil_prob))
+    log(f"[готово] acoustic.npz и config.json в {a.out}. Для распознавания добавьте ЯМ и словарь: "
         f"python -m ruasr pack --model {a.out} --lm lm.arpa.gz --lexicon lexicon.txt")
 
 
 def cmd_pack(a):
-    from .model import ASRModel, attach
+    from ruasr.runtime.model import ASRModel, attach
     attach(a.model, a.lm, a.lexicon)
     m = ASRModel.load(a.model)
     log(f"[готово] модель {a.model} полная: {len(m.lexicon)} слов в словаре, ЯМ порядка {m.lm.order}")
@@ -133,7 +141,7 @@ def cmd_pack(a):
 
 # ============================================================================ распознавание
 def _load(a):
-    from .model import ASRModel
+    from ruasr.runtime.model import ASRModel
     model = ASRModel.load(a.model)
     cfg = from_dict(DecoderConfig, to_dict(model.decoder_cfg))
     for name in ("beam", "lm_scale", "word_penalty", "sil_prob"):
@@ -163,14 +171,14 @@ def cmd_recognize(a):
 
 
 def cmd_devices(a):
-    from .sources import list_input_devices
+    from ruasr.audio.sources import list_input_devices
     for line in list_input_devices():
         print(line)
 
 
 def cmd_live(a):
-    from .endpoint import Segmenter
-    from .sources import FileSource, MicrophoneSource, StdinSource
+    from ruasr.audio.endpoint import Segmenter
+    from ruasr.audio.sources import FileSource, MicrophoneSource, StdinSource
     model, cfg = _load(a)
     rec = model.recognizer(cfg)
     sr = rec.sample_rate
@@ -238,7 +246,7 @@ def cmd_live(a):
 
 
 def cmd_evaluate(a):
-    from .model import recognize_waveform
+    from ruasr.runtime.model import recognize_waveform
     model, cfg = _load(a)
     rec = model.recognizer(cfg)
     utts = load_data_dir(a.data, need_text=True)
@@ -259,15 +267,20 @@ def cmd_evaluate(a):
             print(f"REF: {ref}\nHYP: {res.text}\n")
     if out:
         out.close()
+    if a.metrics:
+        from ruasr.config import save_json
+        save_json(a.metrics, dict(utterances=len(refs), cer=cer(refs, hyps), wer=wer(refs, hyps),
+                                  rtf=tot_p / max(tot_a, 1e-9)))
     print(f"Записей: {len(refs)}   аудио: {tot_a:.1f} с")
     print(f"CER = {100 * cer(refs, hyps):.2f}%    WER = {100 * wer(refs, hyps):.2f}%    "
           f"RTF = {tot_p / max(tot_a, 1e-9):.3f}  ({'быстрее' if tot_p < tot_a else 'МЕДЛЕННЕЕ'} реального времени)")
 
 
 def cmd_tune(a):
-    from .decoder import StreamingDecoder
-    from .features import FeatureExtractor
-    from .model import ASRModel, write_model_config
+    from ruasr.decoding.token_passing import StreamingDecoder
+    from ruasr.features.frontend import FeatureExtractor
+    from ruasr.runtime.model import ASRModel
+    from ruasr.storage.acoustic_io import write_model_config
     model = ASRModel.load(a.model)
     utts = load_data_dir(a.data, need_text=True)[:a.limit] if a.limit else load_data_dir(a.data, need_text=True)
     fe = FeatureExtractor(model.feat_cfg, model.cmn_prior)
@@ -316,10 +329,11 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="ruasr", description="Локальное потоковое распознавание русской речи (GMM-HMM)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("features", help="wav.scp -> признаки HTK")
+    p = sub.add_parser("features", help="wav.scp -> признаки NPY")
     p.add_argument("--data", required=True, help="data-директория Kaldi (wav.scp)")
     p.add_argument("--out", required=True, help="папка признаков")
     p.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    p.add_argument("--shard-mib", type=float, default=256)
     p.set_defaults(fn=cmd_features)
 
     p = sub.add_parser("lexicon", help="словарь произношений (G2P)")
@@ -346,7 +360,9 @@ def main(argv=None):
     p.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     p.add_argument("--mixtures", help="расписание числа гауссиан, напр. 1,2,4,8,16")
     p.add_argument("--iters", help="итерации на этап, напр. 6,4,4,4,6")
+    p.add_argument("--algorithm", choices=["viterbi", "baum-welch"], default="viterbi")
     p.add_argument("--yo-to-ye", action="store_true")
+    p.add_argument("--experiment", help="новый каталог для checkpoints, истории и выравниваний")
     p.set_defaults(fn=cmd_train)
 
     p = sub.add_parser("pack", help="добавить в папку модели ЯМ и словарь")
@@ -388,6 +404,7 @@ def main(argv=None):
     p.add_argument("--chunk-ms", type=float, default=100.0)
     p.add_argument("--yo-to-ye", action="store_true")
     _decoder_args(p)
+    p.add_argument("--metrics", help="файл метрик JSON")
     p.set_defaults(fn=cmd_evaluate)
 
     p = sub.add_parser("tune", help="подбор lm_scale / word_penalty")

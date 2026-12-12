@@ -1,33 +1,20 @@
-"""Обучение монофонной GMM-HMM на CPU по готовым признакам HTK (.mfc).
-
-Вход:  список (путь к .mfc, [[фонемы слова 1], [фонемы слова 2], ...]) — 39-мерные векторы из feats.scp.
-Выход: AcousticModel (сохраняется как HTK hmmdefs).
-Схема (аналог HTK/Kaldi «flat start» + Viterbi-обучение):
-  1. Плоский старт: все состояния = глобальное среднее/дисперсия; первая сегментация — равномерная.
-  2. Цикл: выравнивание Viterbi (необязательные паузы между словами) -> накопление статистик (кадры,
-     закреплённые за состоянием; мягкое распределение по гауссианам) -> переоценка средних, дисперсий,
-     весов и вероятностей переходов.
-  3. Число гауссиан удваивается по расписанию (1 -> 2 -> 4 -> ...), после каждого удвоения — итерации.
-Статистики суммируются между процессами (--jobs).
-"""
+"""CPU GMM-HMM training on indexed frame sequences."""
 from __future__ import annotations
 
 import time
 from concurrent.futures import ProcessPoolExecutor
-from typing import Callable, List, Tuple
 
 import numpy as np
 
-from .acoustic import AcousticModel, comp_loglik, logsumexp
-from .align import build_graph, uniform_path, viterbi
-from .config import TrainConfig, from_dict, to_dict
-from .htk_features import htk_num_frames, read_htk
+from ruasr.acoustic.gmm import AcousticModel, comp_loglik, logsumexp
+from ruasr.training.alignment import compile_graph, forward_backward, uniform_path, viterbi
+from ruasr.config import TrainConfig, from_dict, to_dict
 
 
 class Stats:
-    def __init__(self, S: int, M: int, D: int):
+    def __init__(self, S: int, M: int, D: int, rows=None):
         self.occ, self.sx, self.sxx = np.zeros((S, M)), np.zeros((S, M, D)), np.zeros((S, M, D))
-        self.n_self, self.n_fwd = np.zeros(S), np.zeros(S)
+        self.n_self, self.n_fwd = np.zeros(rows or S), np.zeros(rows or S)
         self.score, self.frames, self.utts, self.failed = 0.0, 0, 0, 0
 
     def add(self, o: "Stats") -> None:
@@ -39,21 +26,52 @@ class Stats:
         self.failed += o.failed
 
 
+def accumulate_bw(X, g, uniq, inv, comp, st):
+    """Pool state posteriors by PDF and arc counts by transition row."""
+    scores = logsumexp(comp, axis=2)
+    z, gamma, xi = forward_backward(g, scores[:, inv])
+    if not np.isfinite(z):
+        st.failed += 1
+        return
+    pooled = np.zeros_like(scores)
+    np.add.at(pooled.T, inv, gamma.T)
+    xx = X * X
+    for u, pdf in enumerate(uniq):
+        active = pooled[:, u] > 0
+        if not active.any():
+            continue
+        post = np.exp(comp[active, u] - scores[active, u, None])
+        post *= pooled[active, u, None]
+        st.occ[pdf] += post.sum(0)
+        st.sx[pdf] += post.T @ X[active]
+        st.sxx[pdf] += post.T @ xx[active]
+    loops = g.src == g.dst
+    counts = xi.sum(0)
+    np.add.at(st.n_self, g.tid[g.src[loops]], counts[loops])
+    np.add.at(st.n_fwd, g.tid[g.src[~loops]], counts[~loops])
+    np.add.at(st.n_fwd, g.tid, gamma[-1])
+    st.score += z
+    st.frames += len(X)
+    st.utts += 1
+
+
 def _process_utt(X, words, m, cfg: TrainConfig, st: Stats, uniform: bool) -> None:
     T = len(X)
-    g = build_graph(words, m["sil_id"], m["trans_self"], cfg.sil_prob)
-    if T < g.n_min_frames + 2:
+    g = compile_graph(words, m["sil_id"], m["bank"], cfg.sil_prob)
+    if T < g.n_min_frames:
         st.failed += 1
         return
     uniq, inv = np.unique(g.pid, return_inverse=True)
     comp = comp_loglik(X, m["weights"][uniq], m["means"][uniq], m["vars"][uniq])      # (T, U, M)
+    if not uniform and cfg.algorithm == "baum-welch":
+        return accumulate_bw(X, g, uniq, inv, comp, st)
     if uniform:
         path, score = uniform_path(g, T), 0.0
     else:
         path, score = viterbi(g, logsumexp(comp, axis=2)[:, inv])
-        if path is None:
-            st.failed += 1
-            return
+    if path is None:
+        st.failed += 1
+        return
     u_path = inv[path]
     cl = comp[np.arange(T), u_path, :]
     gam = np.exp(cl - logsumexp(cl, axis=1)[:, None])
@@ -63,10 +81,11 @@ def _process_utt(X, words, m, cfg: TrainConfig, st: Stats, uniform: bool) -> Non
         st.occ[p] += gs.sum(0)
         st.sx[p] += gs.T @ xs
         st.sxx[p] += gs.T @ (xs * xs)
-    gpid = g.pid[path]
+    gpid = g.tid[path]
     same = path[1:] == path[:-1]
     np.add.at(st.n_self, gpid[:-1][same], 1)
     np.add.at(st.n_fwd, gpid[:-1][~same], 1)
+    st.n_fwd[gpid[-1]] += 1
     st.score += score
     st.frames += T
     st.utts += 1
@@ -76,9 +95,10 @@ def _worker(args) -> Stats:
     items, m, cfg_d, uniform = args
     cfg = from_dict(TrainConfig, cfg_d)
     S, M, D = m["means"].shape
-    st = Stats(S, M, D)
-    for feat_path, words in items:
-        X = read_htk(feat_path)[0].astype(np.float64)
+    st = Stats(S, M, D, len(m["bank"].transitions) * m["bank"].pdf_ids.shape[1])
+    cache = {}
+    for ref, words in items:
+        X = ref.read(cache).astype(np.float64)
         _process_utt(X, words, m, cfg, st, uniform)
     return st
 
@@ -97,16 +117,18 @@ def update_model(model: AcousticModel, st: Stats, cfg: TrainConfig, gvar: np.nda
     model.vars = np.where(has[..., None], var, model.vars)
     model.weights = np.where(has, w, model.weights)
     n = st.n_self + st.n_fwd
-    model.trans_self = np.where(n >= 1, np.clip((st.n_self + 0.5) / (n + 1.0), 0.05, 0.95), model.trans_self)
+    if cfg.algorithm == "baum-welch":
+        model.trans_self = np.divide(st.n_self, n, out=model.trans_self, where=n > 0)
+    else:
+        model.trans_self = np.where(n >= 1, np.clip((st.n_self + 0.5) / (n + 1.0), 0.05, 0.95), model.trans_self)
 
 
-def train_acoustic(items: List[Tuple[str, List[List[int]]]], phones: List[str], dim: int, cfg: TrainConfig,
-                   out_path: str, frame_shift_s: float = 0.01, log: Callable[[str], None] = print) -> AcousticModel:
-    """items: [(путь_к_mfc, [[id фонем слова 1], [id фонем слова 2], ...]), ...]; id — индексы в `phones`."""
+def train_acoustic(items, phones, dim, cfg, frame_shift_s=0.01, log=print, on_iteration=None):
+    """items contains (frame reference, word sequences of HMM IDs)."""
     data = []
     skipped = 0
     for fp, words in items:
-        dur = htk_num_frames(fp) * frame_shift_s
+        dur = fp.frames * frame_shift_s
         if dur < cfg.min_utt_sec or dur > cfg.max_utt_sec:
             skipped += 1
         else:
@@ -116,11 +138,13 @@ def train_acoustic(items: List[Tuple[str, List[List[int]]]], phones: List[str], 
     log(f"[обучение] записей: {len(data)} (пропущено по длительности: {skipped})")
 
     s1, s2, n = np.zeros(dim), np.zeros(dim), 0
+    cache = {}
     for fp, _ in data:
-        x = read_htk(fp)[0].astype(np.float64)
+        x = fp.read(cache).astype(np.float64)
         s1 += x.sum(0)
         s2 += (x * x).sum(0)
         n += len(x)
+    cache.clear()
     gmean = s1 / n
     gvar = np.maximum(s2 / n - gmean ** 2, 1e-4)
     model = AcousticModel(phones, dim, 1)
@@ -129,8 +153,8 @@ def train_acoustic(items: List[Tuple[str, List[List[int]]]], phones: List[str], 
     def run(uniform: bool) -> Stats:
         S, M, D = model.means.shape
         m = dict(weights=model.weights, means=model.means, vars=model.vars,
-                 trans_self=model.trans_self, sil_id=model.sil_id)
-        total = Stats(S, M, D)
+                 bank=model.bank, sil_id=model.sil_id)
+        total = Stats(S, M, D, len(m["bank"].transitions) * m["bank"].pdf_ids.shape[1])
         if cfg.n_jobs > 1:
             k = cfg.n_jobs * 4
             jobs = [(data[i::k], m, to_dict(cfg), uniform) for i in range(k) if data[i::k]]
@@ -139,6 +163,8 @@ def train_acoustic(items: List[Tuple[str, List[List[int]]]], phones: List[str], 
                     total.add(st)
         else:
             total.add(_worker((data, m, to_dict(cfg), uniform)))
+        if not total.frames:
+            raise RuntimeError("Нет достижимых выравниваний")
         return total
 
     log("[обучение] плоский старт, равномерная сегментация")
@@ -153,5 +179,22 @@ def train_acoustic(items: List[Tuple[str, List[List[int]]]], phones: List[str], 
             log(f"[обучение] гауссиан/состояние={model.n_mix:<3d} итерация {it + 1}/{n_iter}  "
                 f"ср. логправдоподобие/кадр = {st.score / max(st.frames, 1):8.3f}  записей={st.utts} "
                 f"(сбоев выравнивания: {st.failed})  {time.time() - t0:.0f} с")
-        model.save(out_path)
+            if on_iteration:
+                on_iteration(model, it + 1, st)
     return model
+
+
+def frame_alignments(model, items, sil_prob):
+    """Reuse the existing Viterbi path for the optional frame export."""
+    cache = {}
+    for uid, (ref, words) in items:
+        g = compile_graph(words, model.sil_id, model.bank, sil_prob)
+        ids, inv = np.unique(g.pid, return_inverse=True)
+        scores = comp_loglik(ref.read(cache).astype(float), model.weights[ids],
+                             model.means[ids], model.vars[ids])
+        path, _ = viterbi(g, logsumexp(scores)[:, inv])
+        if path is None:
+            yield uid, None
+        else:
+            yield uid, np.column_stack((g.hmm[path], path % model.bank.pdf_ids.shape[1],
+                                        g.pid[path], g.word[path]))

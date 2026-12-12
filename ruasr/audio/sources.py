@@ -16,7 +16,7 @@ from typing import Iterator, List, Optional
 
 import numpy as np
 
-from .audio import StreamResampler, load_audio
+from ruasr.audio.io import StreamResampler, load_audio
 
 
 def _import_sounddevice():

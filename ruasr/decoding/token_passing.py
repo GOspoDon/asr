@@ -19,9 +19,9 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
-from .config import DecoderConfig
-from .g2p import Lexicon
-from .arpa import BOS, EOS, ArpaLM
+from ruasr.config import DecoderConfig
+from ruasr.phonetics.g2p import Lexicon
+from ruasr.language.arpa import BOS, EOS, ArpaLM
 
 NEG = np.float32(-1e30)
 _HALF_NEG = -5e29
@@ -41,7 +41,7 @@ class Hypothesis:
 class LexiconTree:
     """Префиксное дерево словаря в виде плоских массивов (строится один раз и делится между декодерами)."""
 
-    def __init__(self, lexicon: Lexicon, phone_to_id: Dict[str, int], sil_id: int, trans_self: np.ndarray):
+    def __init__(self, lexicon: Lexicon, phone_to_id: Dict[str, int], sil_id: int, bank):
         trie: Dict[Tuple[int, int], int] = {}
         node_phone: List[int] = []
         node_parent: List[int] = []
@@ -69,11 +69,12 @@ class LexiconTree:
         N = len(node_phone)
         self.n_nodes = N
         # узел N — пауза (sil)
-        phones = np.array(node_phone + [sil_id], np.int64)
+        phones = np.array(node_phone + [sil_id], np.int32)
         S = (N + 1) * 3
         self.n_states = S
-        self.state_pid = (phones[:, None] * 3 + np.arange(3)[None, :]).reshape(-1)
-        ts = np.clip(trans_self[self.state_pid], 1e-4, 1 - 1e-4)
+        self.state_pid = bank.pdf_ids[phones].ravel()
+        matrices = bank.transitions[bank.transition_ids[phones]]
+        ts = np.clip(matrices[:, 1:-1, 1:-1].diagonal(axis1=1, axis2=2).ravel(), 1e-4, 1 - 1e-4)
         self.lp_self = np.log(ts).astype(np.float32)
         self.lp_fwd = np.log(1.0 - ts).astype(np.float32)
         self.first_idx = np.arange(N + 1) * 3
@@ -82,10 +83,10 @@ class LexiconTree:
         self.inner_idx = np.flatnonzero(k > 0)
         self.prev_inner = self.inner_idx - 1
         # откуда берётся вход в первое состояние узла: ex[parent] | корневой вход (N+1) | вход паузы (N+2)
-        src = np.array(node_parent + [N + 2], np.int64)
+        src = np.array(node_parent + [N + 2], np.int32)
         src = np.where(src == -1, N + 1, src)
         self.ent_src = src
-        self.we_nodes = np.array(sorted(ends), np.int64)
+        self.we_nodes = np.array(sorted(ends), np.int32)
         self.we_words = [ends[n] for n in self.we_nodes]
         self.sil_node = N
 

@@ -11,7 +11,7 @@ import math
 from collections import Counter, defaultdict
 from typing import Dict, Iterable, List, Sequence, Tuple
 
-from .arpa import BOS, EOS
+from ruasr.language.arpa import BOS, EOS
 
 LN10 = math.log(10.0)
 

@@ -118,7 +118,18 @@ def _read_with_soundfile(path: str) -> Tuple[np.ndarray, int]:
 
 def load_audio(path: str, target_sr: int = 16000) -> np.ndarray:
     """Загружает файл, приводит к моно float32 с частотой target_sr."""
-    x, sr = read_wav(path)
+    if str(path).lower().endswith((".flac", ".opus", ".ogg")):
+        import subprocess
+        from pathlib import Path
+        # Decode at native rate, then use the same resampling path as WAV.
+        try:
+            x, sr = _read_with_soundfile(path)
+        except RuntimeError:
+            cmd = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(Path(path).resolve()),
+                   "-ac", "1", "-ar", str(target_sr), "-f", "f32le", "pipe:1"]
+            return np.frombuffer(subprocess.check_output(cmd), dtype="<f4")
+    else:
+        x, sr = read_wav(str(path))
     return resample(x, sr, target_sr)
 
 

@@ -19,9 +19,9 @@ import argparse
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from ruasr.audio import write_wav  # noqa: E402
-from ruasr.g2p import g2p_word, phone_inventory  # noqa: E402
-from ruasr.kaldi_data import Utt, write_data_dir  # noqa: E402
+from ruasr.audio.io import write_wav  # noqa: E402
+from ruasr.phonetics.g2p import g2p_word, phone_inventory  # noqa: E402
+from ruasr.data.kaldi import Utt, write_data_dir  # noqa: E402
 
 SR = 16000
 

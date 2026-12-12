@@ -5,8 +5,8 @@
   2. |FFT|² (512) -> 26 мел-фильтров -> log -> DCT-II -> c0..c12 -> лифтер 22     [13 чисел]
   3. CMN: вычитание скользящего среднего (окно 300 кадров, каузальное) с начальным средним cmn_prior
   4. Δ и ΔΔ: регрессия по ±2 кадрам (задержка 4 кадра = 40 мс)                   [13 + 13 чисел]
-  5. порядок внутри блока — как в HTK: c1..c12, c0 (то же для Δ и ΔΔ)             [итого 39]
-Итоговый вектор: [c1..c12, c0 | Δc1..Δc12, Δc0 | ΔΔc1..ΔΔc12, ΔΔc0]  = формат HTK MFCC_0_D_A_Z.
+  5. порядок внутри блока — c1..c12, c0 (то же для Δ и ΔΔ)             [итого 39]
+Итоговый вектор: [c1..c12, c0 | Δc1..Δc12, Δc0 | ΔΔc1..ΔΔc12, ΔΔc0].
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import Optional
 
 import numpy as np
 
-from .config import FeatureConfig
+from ruasr.config import FeatureConfig
 
 # порог ~ уровень шума квантования 16 бит: цифровой ноль не уводит признаки далеко от обычной тишины
 _LOG_FLOOR = 1e-8
@@ -33,8 +33,8 @@ def _mel_filterbank(sr: int, n_fft: int, n_mels: int, low: float, high: float) -
     return fb
 
 
-def to_htk_order(x: np.ndarray, n_ceps: int) -> np.ndarray:
-    """(n, 3*C) в порядке [c0..c12 | Δ0..Δ12 | ΔΔ0..ΔΔ12] -> блоки [c1..c12,c0] (как в HTK)."""
+def c0_last(x: np.ndarray, n_ceps: int) -> np.ndarray:
+    """(n, 3*C) в порядке [c0..c12 | Δ0..Δ12 | ΔΔ0..ΔΔ12] -> блоки [c1..c12,c0]."""
     n = x.shape[0]
     b = x.reshape(n, 3, n_ceps)
     return np.concatenate([b[:, :, 1:], b[:, :, :1]], axis=2).reshape(n, 3 * n_ceps)
@@ -157,7 +157,7 @@ class FeatureExtractor:
         j = np.arange(2, 2 + (b - a + 1))
         DD = (D[j + 1] - D[j - 1] + 2.0 * (D[j + 2] - D[j - 2])) / 10.0
         out = np.hstack([A[a:b + 1], D[2:2 + (b - a + 1)], DD])
-        out = to_htk_order(out, self.cfg.n_ceps).astype(np.float32)
+        out = c0_last(out, self.cfg.n_ceps).astype(np.float32)
         self._next = last_emit + 1
         keep_from = self._next - _CTX - self._base
         if keep_from > 0:

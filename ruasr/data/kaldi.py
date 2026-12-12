@@ -3,8 +3,7 @@
     data/wav.scp    «utt-id путь/к/файлу.wav»            (обязательно)
     data/text       «utt-id слова транскрипции ...»       (нужно для обучения и оценки)
     data/utt2spk    «utt-id speaker-id»                   (необязательно; пишется при подготовке данных)
-Строки wav.scp вида «sox ... |» (конвейеры) не поддерживаются — только пути к WAV.
-    feats.scp       «utt-id путь/к/файлу.mfc»             (пути относительно папки списка)
+Строки wav.scp вида «sox ... |» (конвейеры) не поддерживаются — только пути к WAV, FLAC или Opus.
 """
 from __future__ import annotations
 
@@ -30,6 +29,8 @@ def read_kv(path: str) -> Dict[str, str]:
             if not line.strip():
                 continue
             key, _, val = line.strip().partition(" ")
+            if key in out:
+                raise ValueError(f"duplicate id {key} in {path}")
             out[key] = val.strip()
     return out
 
@@ -68,15 +69,3 @@ def write_data_dir(path: str, utts: Iterable[Utt]) -> None:
         f.writelines(f"{u.id} {u.text}\n" for u in utts if u.text is not None)
     with open(os.path.join(path, "utt2spk"), "w", encoding="utf-8") as f:
         f.writelines(f"{u.id} {u.spk or u.id}\n" for u in utts)
-
-
-def write_scp(path: str, items: Dict[str, str]) -> None:
-    base = os.path.dirname(os.path.abspath(path))
-    with open(path, "w", encoding="utf-8") as f:
-        for k in sorted(items):
-            f.write(f"{k} {os.path.relpath(items[k], base)}\n")
-
-
-def read_scp(path: str) -> Dict[str, str]:
-    base = os.path.dirname(os.path.abspath(path))
-    return {k: _resolve(base, v) for k, v in read_kv(path).items()}

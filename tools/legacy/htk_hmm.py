@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .htk_features import KIND_NAME
+from tools.legacy.htk_features import KIND_NAME
 
 N_EMIT = 3
 

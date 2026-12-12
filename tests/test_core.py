@@ -8,17 +8,17 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from ruasr.arpa import BOS, EOS, ArpaLM  # noqa: E402
-from ruasr.audio import StreamResampler, resample  # noqa: E402
+from ruasr.language.arpa import BOS, EOS, ArpaLM  # noqa: E402
+from ruasr.audio.io import StreamResampler, resample  # noqa: E402
 from ruasr.config import FeatureConfig  # noqa: E402
-from ruasr.endpoint import Segmenter  # noqa: E402
-from ruasr.features import FeatureExtractor  # noqa: E402
-from ruasr.g2p import g2p_word, normalize_text, tokens_pronounceable  # noqa: E402
-from ruasr.htk_features import MFCC_0_D_A_Z, read_htk, write_htk  # noqa: E402
-from ruasr.htk_hmm import read_hmmdefs, write_hmmdefs  # noqa: E402
-from ruasr.kaldi_data import Utt, load_data_dir, write_data_dir  # noqa: E402
-from ruasr.lm import NGramLM  # noqa: E402
-from ruasr.metrics import cer, edit_ops, wer  # noqa: E402
+from ruasr.audio.endpoint import Segmenter  # noqa: E402
+from ruasr.features.frontend import FeatureExtractor  # noqa: E402
+from ruasr.phonetics.g2p import g2p_word, normalize_text, tokens_pronounceable  # noqa: E402
+from tools.legacy.htk_features import MFCC_0_D_A_Z, read_htk, write_htk  # noqa: E402
+from tools.legacy.htk_hmm import read_hmmdefs, write_hmmdefs  # noqa: E402
+from ruasr.data.kaldi import Utt, load_data_dir, write_data_dir  # noqa: E402
+from ruasr.language.ngram import NGramLM  # noqa: E402
+from ruasr.evaluation.metrics import cer, edit_ops, wer  # noqa: E402
 
 
 class TestFeatures(unittest.TestCase):
@@ -27,6 +27,10 @@ class TestFeatures(unittest.TestCase):
         cfg = FeatureConfig()
         full = FeatureExtractor(cfg).extract(x)
         self.assertEqual(full.shape[1], 39)
+        # Pre-refactor reference, NumPy 2.2.4.
+        np.testing.assert_allclose(full[100, ::5], [-19.53268, -9.010905, 6.361561, -.5462816,
+                                                  2.8148346, .23920737, .15906541, -1.1164495],
+                                   atol=1e-4)
         fe, parts, i = FeatureExtractor(cfg), [], 0
         for n in [1, 777, 1600, 5000, 333, 16000]:
             parts.append(fe.accept(x[i:i + n])); i += n
@@ -35,7 +39,7 @@ class TestFeatures(unittest.TestCase):
         self.assertEqual(full.shape, chunked.shape)
         self.assertLess(np.abs(full - chunked).max(), 1e-4)
 
-    def test_htk_order_c0_last(self):
+    def test_order_c0_last(self):
         x = (np.random.RandomState(1).randn(8000) * 0.1).astype(np.float32)
         fe = FeatureExtractor(FeatureConfig(cmn_window=0))
         static = fe.static_frames(x)                       # c0..c12

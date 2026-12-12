@@ -8,7 +8,7 @@ from typing import List, Optional
 
 @dataclass
 class FeatureConfig:
-    """Признаки: 13 MFCC (c0..c12) + Δ + ΔΔ = 39 измерений на кадр."""
+    """Признаки: 13 MFCC (c1..c12,c0) + Δ + ΔΔ = 39 измерений на кадр."""
     sample_rate: int = 16000
     frame_length_ms: float = 25.0
     frame_shift_ms: float = 10.0
@@ -29,7 +29,7 @@ class FeatureConfig:
 
 @dataclass
 class TrainConfig:
-    """Обучение монофонной GMM-HMM (Viterbi-обучение, мягкое назначение компонент смеси)."""
+    """Обучение монофонной GMM-HMM (Viterbi или Baum–Welch)."""
     mixtures: Optional[List[int]] = None   # расписание числа гауссиан на состояние
     iters: Optional[List[int]] = None      # итераций на каждом этапе
     var_floor_ratio: float = 0.02          # нижняя граница дисперсии = ratio * глобальная дисперсия
@@ -38,6 +38,7 @@ class TrainConfig:
     min_utt_sec: float = 0.3
     max_utt_sec: float = 30.0
     n_jobs: int = 1
+    algorithm: str = "viterbi"
 
     def __post_init__(self):
         if self.mixtures is None:
