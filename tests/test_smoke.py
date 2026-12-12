@@ -33,22 +33,28 @@ class Smoke(unittest.TestCase):
             self.assertEqual(frames, sum(len(np.load(p)) for p in (run / "alignments").glob("*.npy")))
             main(["pack", "--model", model, "--lexicon", lex, "--lm", lm])
             wav = str(root / "wav/dev_00000.wav")
-            main(["recognize", "--model", model, wav])
+            main(["recognize", "--model", model, "--max-active", "768", "--max-histories", "4", "--max-word-ends", "40", wav])
             main(["evaluate", "--model", model, "--data", str(root / "dev"),
                   "--metrics", str(run / "metrics.json")])
             self.assertIn("wer", json.loads((run / "metrics.json").read_text()))
             samples, sr = read_wav(wav)
             self.assertEqual(sr, 16000)
+            main(["tune", "--model", model, "--data", str(root / "dev"), "--beam", "250",
+                  "--lm-scale", "10", "--word-penalty", "0", "--save"])
             loaded = ASRModel.load(model)
-            results = []
+            self.assertEqual(loaded.decoder_cfg.beam, 250)
+            results, scores = [], []
             for block in (len(samples), 777):
                 rec = loaded.recognizer()
                 for i in range(0, len(samples), block):
                     rec.accept_waveform(samples[i:i + block])
                     rec.partial()
-                results.append(rec.finalize().text)
+                result = rec.finalize()
+                results.append(result.text)
+                scores.append((result.score, result.words))
             self.assertTrue(results[0])
             self.assertEqual(*results)
+            self.assertEqual(*scores)
             with patch("ruasr.audio.sources._import_sounddevice") as backend:
                 sd = backend.return_value
                 sd.query_devices.return_value = dict(name="test", default_samplerate=16000)

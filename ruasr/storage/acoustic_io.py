@@ -87,9 +87,10 @@ def load_acoustic(root):
         raise ValueError("incompatible config or damaged model")
     cfg, prior = parse_frontend(meta["frontend"])
     decoder = DecoderConfig(**meta["decoder"])
-    if (meta["decoder"] != to_dict(decoder) or not np.isfinite(list(meta["decoder"].values())).all()
+    required = to_dict(decoder).keys() - {"max_active", "max_histories"}
+    if (not required.issubset(meta["decoder"]) or not np.isfinite(list(meta["decoder"].values())).all()
             or decoder.beam <= 0 or not 0 <= decoder.sil_prob <= 1
-            or type(decoder.max_word_ends) is not int or decoder.max_word_ends < 1):
+            or any(type(k) is not int or k < 0 for k in (decoder.max_word_ends, decoder.max_active, decoder.max_histories))):
         raise ValueError("invalid decoder config")
     phones = (root / "phones.txt").read_text(encoding="utf8").splitlines()
     with np.load(root / "acoustic.npz", allow_pickle=False) as arrays:

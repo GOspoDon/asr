@@ -167,7 +167,7 @@ def _load(a):
     from ruasr.runtime.model import ASRModel
     model = ASRModel.load(a.model)
     cfg = from_dict(DecoderConfig, to_dict(model.decoder_cfg))
-    for name in ("beam", "lm_scale", "word_penalty", "sil_prob"):
+    for name in ("beam", "lm_scale", "word_penalty", "sil_prob", "max_active", "max_histories", "max_word_ends"):
         v = getattr(a, name, None)
         if v is not None:
             setattr(cfg, name, v)
@@ -300,6 +300,7 @@ def cmd_evaluate(a):
     if a.limit:
         utts = utts[:a.limit]
     refs, hyps, tot_a, tot_p = [], [], 0.0, 0.0
+    stats = {}
     out = open(a.out, "w", encoding="utf-8") if a.out else None
     for i, (u, res) in enumerate(zip(utts, _evaluate_rows(model, cfg, a, utts))):
         ref = " ".join(normalize_text(u.text, a.yo_to_ye))
@@ -307,6 +308,10 @@ def cmd_evaluate(a):
         hyps.append(res.text)
         tot_a += res.audio_sec
         tot_p += res.proc_sec
+        for key, value in res.stats.items():
+            previous = stats.get(key, 0)
+            stats[key] = max(previous, value) if key.startswith("peak") or key == "nodes" else previous + value
+        stats["unreachable"] = stats.get("unreachable", 0) + int(res.score == float("-inf"))
         if out:
             out.write(f"{u.id}\t{ref}\t{res.text}\n")
         if i < a.show:
@@ -317,7 +322,7 @@ def cmd_evaluate(a):
         from ruasr.config import save_json
         words = [w for ref in refs for w in ref.split()]
         missing = sum(w not in model.lexicon for w in words)
-        save_json(a.metrics, dict(utterances=len(refs), cer=cer(refs, hyps), wer=wer(refs, hyps),
+        save_json(a.metrics, dict(search=stats, decoder=to_dict(cfg), utterances=len(refs), cer=cer(refs, hyps), wer=wer(refs, hyps),
                                   jobs=a.jobs, wall_s=time.monotonic() - start,
                                   audio_s=tot_a, processing_s=tot_p, oov=missing / max(len(words), 1),
                                   words=len(words), unknown=missing,
@@ -327,39 +332,64 @@ def cmd_evaluate(a):
           f"RTF = {tot_p / max(tot_a, 1e-9):.3f}  ({'быстрее' if tot_p < tot_a else 'МЕДЛЕННЕЕ'} реального времени)")
 
 
-def cmd_tune(a):
+def _init_tune(path, grid):
+    from ruasr.runtime.model import ASRModel
     from ruasr.decoding.token_passing import StreamingDecoder
+    global _tune_model, _decoders
+    _tune_model = ASRModel.load(path)
+    _decoders = [StreamingDecoder(_tune_model.tree, _tune_model.lm, cfg) for cfg in grid]
+
+
+def _tune_one(wav):
     from ruasr.features.frontend import FeatureExtractor
+    model = _tune_model
+    fe = FeatureExtractor(model.feat_cfg, model.cmn_prior)
+    sr = model.feat_cfg.sample_rate
+    x = load_audio(wav, sr)
+    block = sr // 20
+    # Match the runtime's fixed BLAS batches. Keep at most one recording.
+    batches = [fe.accept(x[i:i+block]) for i in range(0, len(x), block)]
+    batches.append(fe.flush())
+    emissions = [model.scorer.log_likelihoods(f) for f in batches if len(f)]
+    results = []
+    for dec in _decoders:
+        dec.reset()
+        for e in emissions:
+            dec.advance(e)
+        results.append(dec.finalize().text)
+    return results
+
+
+def cmd_tune(a):
+    from concurrent.futures import ProcessPoolExecutor
+    from dataclasses import replace
+    from itertools import product
     from ruasr.runtime.model import ASRModel
     from ruasr.storage.acoustic_io import write_model_config
     model = ASRModel.load(a.model)
-    utts = load_data_dir(a.data, need_text=True)[:a.limit] if a.limit else load_data_dir(a.data, need_text=True)
-    fe = FeatureExtractor(model.feat_cfg, model.cmn_prior)
-    refs, emis = [], []
-    log(f"Предвычисление акустических оценок для {len(utts)} записей ...")
-    for u in utts:
-        emis.append(model.scorer.log_likelihoods(fe.extract(load_audio(u.wav, model.feat_cfg.sample_rate))))
-        refs.append(" ".join(normalize_text(u.text, a.yo_to_ye)))
+    utts = load_data_dir(a.data, need_text=True)[:a.limit or None]
+    refs = [" ".join(normalize_text(u.text, a.yo_to_ye)) for u in utts]
+    beams = parse_list(a.beam) if a.beam else [model.decoder_cfg.beam]
+    grid = [replace(model.decoder_cfg, beam=b, lm_scale=l, word_penalty=w)
+            for b, l, w in product(beams, parse_list(a.lm_scale), parse_list(a.word_penalty))]
+    if a.jobs == 1:
+        _init_tune(a.model, grid)
+        rows = [_tune_one(u.wav) for u in utts]
+    else:
+        with ProcessPoolExecutor(a.jobs, initializer=_init_tune, initargs=(a.model, grid)) as pool:
+            rows = list(pool.map(_tune_one, (u.wav for u in utts)))
     best = None
-    for ls in parse_list(a.lm_scale):
-        for wp in parse_list(a.word_penalty):
-            cfg = from_dict(DecoderConfig, to_dict(model.decoder_cfg))
-            cfg.lm_scale, cfg.word_penalty = ls, wp
-            dec = StreamingDecoder(model.tree, model.lm, cfg)
-            hyps = []
-            for e in emis:
-                dec.reset()
-                dec.advance(e)
-                hyps.append(dec.finalize().text)
-            c, w = cer(refs, hyps), wer(refs, hyps)
-            print(f"lm_scale={ls:<6g} word_penalty={wp:<6g}  CER={100 * c:6.2f}%  WER={100 * w:6.2f}%", flush=True)
-            if best is None or c < best[0]:
-                best = (c, ls, wp)
-    print(f"\nЛучшее: lm_scale={best[1]:g}, word_penalty={best[2]:g}  (CER {100 * best[0]:.2f}%)")
+    for cfg, hyps in zip(grid, zip(*rows)):
+        c, w = cer(refs, hyps), wer(refs, hyps)
+        print(f"beam={cfg.beam:g} lm_scale={cfg.lm_scale:g} word_penalty={cfg.word_penalty:g} "
+              f"CER={100*c:.2f}% WER={100*w:.2f}%", flush=True)
+        if best is None or (c, w) < best[:2]:
+            best = c, w, cfg
+    if best is None:
+        raise ValueError("empty tuning grid or data")
+    print(f"Лучшее по CER {100*best[0]:.2f}% {best[2]}")
     if a.save:
-        model.decoder_cfg.lm_scale, model.decoder_cfg.word_penalty = best[1], best[2]
-        write_model_config(a.model, model.feat_cfg, model.cmn_prior, model.decoder_cfg)
-        log(f"Сохранено в {a.model}/config.json")
+        write_model_config(a.model, model.feat_cfg, model.cmn_prior, best[2])
 
 
 # ============================================================================ аргументы
@@ -368,6 +398,8 @@ def _decoder_args(p):
     p.add_argument("--lm-scale", dest="lm_scale", type=float)
     p.add_argument("--word-penalty", dest="word_penalty", type=float)
     p.add_argument("--sil-prob", dest="sil_prob", type=float)
+    for name in ("max-active", "max-histories", "max-word-ends"):
+        p.add_argument("--"+name, type=int, help="0 disables the limit")
 
 
 def _text_args(p):
@@ -465,6 +497,8 @@ def main(argv=None):
     p = sub.add_parser("tune", help="подбор lm_scale / word_penalty")
     p.add_argument("--model", required=True)
     p.add_argument("--data", required=True)
+    p.add_argument("--beam")
+    p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--lm-scale", dest="lm_scale", default="4,7,10,14,20")
     p.add_argument("--word-penalty", dest="word_penalty", default="-20,-10,0,10,20")
     p.add_argument("--limit", type=int)

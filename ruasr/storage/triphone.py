@@ -59,16 +59,16 @@ def save_tied(root, model, cfg, prior, tree, questions):
                 acoustic=checksum(root / "acoustic.npz")))
 
 
-def load_tied(root):
+def load_tied(root, *, with_decoder=False):
     root = Path(root)
     meta = load_json(root / "tying.json")
     obj = load_json(root / "tree.json")
     if meta != dict(version=1, tree=digest(obj), acoustic=checksum(root / "acoustic.npz")):
         raise ValueError("tree and acoustic model do not match")
     tree = ContextTree(obj, load_json(root / "questions.json"))
-    model, cfg, prior, _ = load_acoustic(root)
+    model, cfg, prior, decoder = load_acoustic(root)
     if (model.phones != tree.phones or tree.n_pdf != len(model.weights)
             or not np.array_equal(model.bank.pdf_ids, tree.mapping(model.contexts))
             or not np.array_equal(model.bank.transition_ids, model.contexts[:, 1])):
         raise ValueError("inconsistent context mappings")
-    return model, tree, cfg, prior
+    return (model, tree, cfg, prior) + ((decoder,) if with_decoder else ())

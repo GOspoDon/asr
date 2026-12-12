@@ -69,6 +69,12 @@ class ContextTest(unittest.TestCase):
         self.assertEqual(tree.n_pdf, 13)
         self.assertNotEqual(tree.lookup(contexts[0])[0], tree.lookup(contexts[1])[0])
         self.assertEqual(tree.lookup((0, 1, 1)), tree.lookup(contexts[0]))
+        from types import SimpleNamespace
+        from ruasr.decoding.token_passing import LexiconTree
+        phones = {p: i for i, p in enumerate(tree.phones)}
+        bank = SimpleNamespace(transitions=np.ones((4, 5, 5)))
+        trie = LexiconTree(SimpleNamespace(prons={"att": ["att"]}), phones, 3, bank, tree)
+        self.assertEqual(trie.pdf[7:10], tree.lookup((0, 1, 1)))
         self.assertEqual(ContextTree(build_tree(contexts, m, q, 12, 1), q).n_pdf, 12)
         self.assertEqual(ContextTree(build_tree(contexts, m, q, 20, 11), q).n_pdf, 12)
         with self.assertRaises(ValueError):
@@ -157,8 +163,32 @@ class ContextTest(unittest.TestCase):
                                        actual.scorer().log_likelihoods(all_x), atol=1e-5)
             for _, frames in frame_alignments(loaded, enumerate(data), .3):
                 state_runs(frames, ids, np.arange(len(contexts)), loaded.bank.pdf_ids, 2)
+            from ruasr.runtime.model import ASRModel
+            with self.assertRaisesRegex(FileNotFoundError, "pack --lexicon"):
+                ASRModel.load(root)
+            (root / "lexicon.txt").write_text("ат a t\nта t a\n", encoding="utf8")
+            with self.assertRaisesRegex(FileNotFoundError, "pack --lm"):
+                ASRModel.load(root)
+            (root / "lm.arpa").write_text("\\1-grams:\n-1 ат\n-1 та\n-1 </s>\n\\end\\\n", encoding="utf8")
+            from ruasr.config import DecoderConfig
+            rec = ASRModel.load(root).recognizer(DecoderConfig(beam=np.inf))
+            x = rng.normal(size=5077).astype("f4")
+            rec.accept_waveform(x)
+            first = rec.finalize()
+            self.assertTrue(np.isfinite(first.score))
+            rec.reset()
+            i = 0
+            while i < len(x):
+                size = int(rng.integers(1, 1500))
+                rec.accept_waveform(x[i:i+size])
+                rec.partial()
+                i += size
+            second = rec.finalize()
+            self.assertEqual((first.words, first.score), (second.words, second.score))
             altered = load_json(root / "tree.json")
             altered["nodes"][0]["pdf"] += 1
             save_json(root / "tree.json", altered)
             with self.assertRaises(ValueError):
                 load_tied(root)
+            with self.assertRaises(ValueError):
+                ASRModel.load(root)

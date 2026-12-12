@@ -75,3 +75,5 @@ model, tree, cfg, prior = load_tied("models/tri_v1")
 phones = [model.phone_to_id[p] for p in ("d", "o", "m")]
 pdfs = [tree.lookup(ctx) for ctx in expand_word(phones, model.sil_id)]
 ```
+
+Для упаковки готовой акустики и распознавания см. [потоковый декодер E03](decoder.md).

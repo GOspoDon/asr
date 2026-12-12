@@ -58,6 +58,8 @@ class DecoderConfig:
     lm_scale: float = 10.0        # вес языковой модели
     word_penalty: float = 0.0     # штраф (<0) / бонус (>0) за каждое слово
     sil_prob: float = 0.3         # вероятность паузы после слова
+    max_active: int = 768
+    max_histories: int = 4
     max_word_ends: int = 40       # сколько гипотез конца слова рассматривать за кадр
 
 
