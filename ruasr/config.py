@@ -61,10 +61,25 @@ class DecoderConfig:
     max_active: int = 768
     max_histories: int = 4
     max_word_ends: int = 40       # сколько гипотез конца слова рассматривать за кадр
+    lookahead: bool = False
+    recombine_first: bool = False
+
+    def preset(self, mode):
+        from dataclasses import replace
+        if mode == "legacy":
+            return replace(self, lookahead=False, recombine_first=False)
+        if mode == "e06":
+            return replace(self, lookahead=True, recombine_first=True,
+                           max_active=192, lm_scale=10., word_penalty=0.)
+        raise ValueError(mode)
 
 
 def to_dict(cfg) -> dict:
-    return asdict(cfg)
+    data = asdict(cfg)
+    # Keep historical model and experiment fingerprints stable.
+    if isinstance(cfg, DecoderConfig) and not (cfg.lookahead or cfg.recombine_first):
+        del data["lookahead"], data["recombine_first"]
+    return data
 
 
 def from_dict(cls, d: dict):

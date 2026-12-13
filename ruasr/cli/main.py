@@ -175,9 +175,11 @@ def cmd_pack(a):
 # ============================================================================ распознавание
 def _load(a):
     from ruasr.runtime.model import ASRModel
-    model = ASRModel.load(a.model)
+    model = ASRModel.load(a.model, lexicon_path=getattr(a, "lexicon", None))
     cfg = from_dict(DecoderConfig, to_dict(model.decoder_cfg))
-    for name in ("beam", "lm_scale", "word_penalty", "sil_prob", "max_active", "max_histories", "max_word_ends"):
+    if getattr(a, "decoder", None):
+        cfg = cfg.preset(a.decoder)
+    for name in ("beam", "lm_scale", "word_penalty", "sil_prob", "max_active", "max_histories", "max_word_ends", "lookahead", "recombine_first"):
         v = getattr(a, name, None)
         if v is not None:
             setattr(cfg, name, v)
@@ -278,10 +280,10 @@ def cmd_live(a):
         log(f"Внимание: потеряно блоков {src.dropped_blocks}, переполнений входа {src.overflows} — система не успевает")
 
 
-def _init_eval(model_dir, cfg, chunk_ms):
+def _init_eval(model_dir, cfg, chunk_ms, lexicon=None):
     from ruasr.runtime.model import ASRModel
     global _eval_rec, _eval_chunk
-    _eval_rec = ASRModel.load(model_dir).recognizer(cfg)
+    _eval_rec = ASRModel.load(model_dir, lexicon_path=lexicon).recognizer(cfg)
     _eval_chunk = chunk_ms
 
 
@@ -299,7 +301,7 @@ def _evaluate_rows(model, cfg, a, utts):
             yield recognize_waveform(rec, load_audio(u.wav, rec.sample_rate), a.chunk_ms)
     else:
         with ProcessPoolExecutor(a.jobs, initializer=_init_eval,
-                                 initargs=(a.model, cfg, a.chunk_ms)) as pool:
+                                 initargs=(a.model, cfg, a.chunk_ms, getattr(a, "lexicon", None))) as pool:
             yield from pool.map(_eval_one, (u.wav for u in utts))
 
 
@@ -404,6 +406,10 @@ def cmd_tune(a):
 
 # ============================================================================ аргументы
 def _decoder_args(p):
+    p.add_argument("--lexicon", help="temporary pronunciation dictionary, without repacking")
+    p.add_argument("--decoder", choices=("legacy", "e06"), help="e06: lookahead + recombination, 192/10/0")
+    p.add_argument("--lookahead", action=argparse.BooleanOptionalAction)
+    p.add_argument("--recombine-first", action=argparse.BooleanOptionalAction)
     p.add_argument("--beam", type=float)
     p.add_argument("--lm-scale", dest="lm_scale", type=float)
     p.add_argument("--word-penalty", dest="word_penalty", type=float)

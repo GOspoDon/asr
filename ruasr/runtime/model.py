@@ -86,7 +86,7 @@ class ASRModel:
         self._scorer = scorer
 
     @classmethod
-    def load(cls, path: str) -> "ASRModel":
+    def load(cls, path: str, *, lexicon_path=None) -> "ASRModel":
         need = {"acoustic.npz": "обучение (train)", "config.json": "обучение (train)", "lexicon.txt": "pack --lexicon",
                 "lm": "pack --lm"}
         for f, how in need.items():
@@ -103,10 +103,12 @@ class ASRModel:
         else:
             acoustic, cfg, prior, decoder = load_acoustic(path)
         lm_file = os.path.join(path, "lm.arpa.gz" if os.path.exists(os.path.join(path, "lm.arpa.gz")) else "lm.arpa")
-        return cls(acoustic, Lexicon.load(os.path.join(path, "lexicon.txt")),
+        return cls(acoustic, Lexicon.load(lexicon_path or os.path.join(path, "lexicon.txt")),
                    ArpaLM.load(lm_file), cfg, prior, decoder, tree)
 
-    def recognizer(self, decoder_cfg: Optional[DecoderConfig] = None) -> "StreamingRecognizer":
+    def recognizer(self, decoder_cfg: Optional[DecoderConfig] = None, *, mode=None) -> "StreamingRecognizer":
+        if mode is not None:
+            decoder_cfg = (decoder_cfg or self.decoder_cfg).preset(mode)
         return StreamingRecognizer(self, decoder_cfg)
 
 

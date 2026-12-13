@@ -4,6 +4,20 @@
 
 [E06. Оценка Golos100, диагностика ошибок и экспериментальный LM lookahead](docs/E06.md)
 
+[E07. Потоковый поиск и проверка произношений](docs/E07.md)
+
+Для Golos100 tri рекомендуется явный режим `--decoder e06` (192/10/0).
+Без флага используются настройки модели. `--decoder legacy` отключает оба изменения поиска.
+
+```powershell
+python -m ruasr recognize --model models/E04_Golos100_tri --decoder e06 sample.wav
+python -m ruasr live --model models/E04_Golos100_tri --decoder e06
+python -m ruasr evaluate --model models/E04_Golos100_tri --decoder e06 --data data/dev_small --jobs 2
+```
+
+Для временного словаря доступен `--lexicon PATH`. В Python используйте
+`model.recognizer(mode="e06")` или передайте `model.decoder_cfg.preset("e06")` с индивидуальными параметрами.
+
 Реальное время, локально на CPU, GMM-HMM, MFCC (13 + Δ + ΔΔ = 39), N-граммная ЯМ + G2P, микрофон / файлы / обучение.
 [Архитектура](docs/architecture.md) · [Форматы](docs/formats.md) · [План](docs/ROADMAP.md) · [Проверки](docs/BASELINE.md)
 

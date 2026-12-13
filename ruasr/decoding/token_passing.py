@@ -80,7 +80,11 @@ class Trace:
 class StreamingDecoder:
     """A frame stores (score, history, trace, emitting node). No global trace arena."""
 
-    def __init__(self, tree, lm, cfg, *, lookahead=False, recombine_first=False):
+    def __init__(self, tree, lm, cfg, *, lookahead=None, recombine_first=None):
+        if lookahead is None:
+            lookahead = getattr(cfg, "lookahead", False)
+        if recombine_first is None:
+            recombine_first = getattr(cfg, "recombine_first", False)
         if not (0 <= cfg.sil_prob <= 1 and cfg.beam > 0 and
                 math.isfinite(cfg.lm_scale) and math.isfinite(cfg.word_penalty) and
                 all(type(k) is int and k >= 0 for k in
