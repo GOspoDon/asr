@@ -1,20 +1,21 @@
 """Run one or more stages of the Golos CPU experiments."""
 import argparse
 import json
-import os
 from pathlib import Path
 import sys
 import time
 
-for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "BLIS_NUM_THREADS"):
-    os.environ[name] = "1"
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.recipe import recipe, configure_threads
+if __name__ == "__main__" and len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
+    configure_threads(recipe(sys.argv[1], tri=False))
+
 import numpy as np
+from ruasr.storage.alignment import read_alignment
 from ruasr.cli.main import main as cli
 from ruasr.config import load_json, save_json
 from ruasr.data.kaldi import load_data_dir
-from ruasr.storage.experiment import checksum
+from ruasr.storage.experiment import checksum, peak_rss
 from ruasr.storage.feature_store import FeatureStore, source_key
 from ruasr.phonetics.g2p import Lexicon, normalize_text
 from ruasr.storage.acoustic_io import load_acoustic
@@ -28,8 +29,9 @@ def check(split, manifest):
         if checksum(split / name) != stats["index_sha256"][name]:
             raise ValueError(f"{split}/{name} changed since preparation")
     rows = load_data_dir(split, need_text=True)
-    if len(rows) != stats["records"] or not all(Path(u.wav).is_file() for u in rows):
+    if len(rows) != stats["records"]:
         raise ValueError(f"incomplete {split}")
+    source_key(rows)
     return rows
 
 
@@ -40,19 +42,14 @@ def verify_alignment(run, model, rows, feats, lex):
     count = len(rows)
     acoustic = load_acoustic(model)[0]
     folder = run / "alignments"
-    lines = (folder / "index.tsv").read_text(encoding="utf8").splitlines()[1:]
-    frames = failed = 0
-    if len(lines) != count:
-        raise ValueError(f"expected {count} alignments, got {len(lines)}")
+    from ruasr.storage.triphone import alignment_index
+    paths, alignment_hash = alignment_index(folder, rows, refs)
+    frames = 0
     phone_ids = acoustic.phone_to_id
-    for row, line in zip(rows, lines):
-        uid, filename, n = line.split("\t")
-        if uid != row.id or (filename != "-" and int(n) != refs[uid].frames):
-            raise ValueError(f"mismatched frame index {uid}")
-        if filename == "-":
-            failed += 1
-            continue
-        a = np.load(folder / filename, allow_pickle=False)
+    for row in rows:
+        uid = row.id
+        n = refs[uid].frames
+        a = read_alignment(paths[uid])
         if (a.shape != (int(n), 4) or a.dtype != np.int32 or not len(a)
                 or (a[:, :3] < 0).any() or (a[:, 3] < -1).any()
                 or not np.array_equal(a[:, 2], acoustic.bank.pdf_ids[a[:, 0], a[:, 1]])):
@@ -71,37 +68,37 @@ def verify_alignment(run, model, rows, feats, lex):
         if observed != expected or (a[a[:, 3] == -1, 0] != acoustic.sil_id).any():
             raise ValueError(f"incorrect word or phone sequence {uid}")
         frames += len(a)
-    report = dict(utterances=len(lines), failed=failed, frames=frames)
+    report = dict(utterances=count, alignment_sha256=alignment_hash, failed=0, frames=frames)
     save_json(run / "alignment_stats.json", report)
     print(report, flush=True)
-    if failed:
-        raise ValueError("unreachable graphs, inspect alignments/index.tsv")
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("experiment", choices=["E00", "E01"])
+    parser.add_argument("experiment")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--start", choices=STAGES, default="check")
     parser.add_argument("--end", choices=STAGES, default="evaluate")
     args = parser.parse_args()
-    smoke = args.experiment == "E00"
-    data = Path("data")
-    train = data / ("smoke" if smoke else "train")
-    dev = data / ("dev_small" if smoke else "dev")
-    feats = Path("features") / train.name
-    model = Path("models") / ("mono_smoke" if smoke else "mono_v1")
-    run = Path("experiments") / args.experiment
-    lex = run.parent / (args.experiment + "_lexicon.txt")
-    lm = run.parent / (args.experiment + "_lm.arpa.gz")
-    run.parent.mkdir(exist_ok=True)
-    manifest = load_json(data / "golos_manifest.json")
-    if manifest["seed"] != 42:
-        raise ValueError("prepare Golos with seed 42")
+    cfg = recipe(args.experiment)
+    stage_cfg = cfg["mono"]
+    train, dev = Path(cfg["data"]), Path(cfg["dev"])
+    feats, model = Path(cfg["feature_store"]), Path(stage_cfg["model"])
+    run = Path(stage_cfg["experiment"])
+    lex, lm = Path(cfg["training_lexicon"]), Path(cfg["lm"])
+    for directory in (run.parent, lex.parent, lm.parent):
+        directory.mkdir(parents=True, exist_ok=True)
+    manifest = load_json(cfg["manifest"])
+    if "tar" in manifest:
+        from scripts.prepare_golos_full import signature
+        if signature(Path(manifest["tar"][0])) != manifest["tar"]:
+            raise ValueError("archive changed since preparation")
+    if manifest["seed"] != cfg["seed"]:
+        raise ValueError("manifest seed mismatch")
     first, last = STAGES.index(args.start), STAGES.index(args.end)
     if first > last:
         parser.error("--start follows --end")
-    if not smoke:
+    if args.experiment == "E01":
         e00 = Path("experiments/E00")
         if (not (e00 / "metrics.json").is_file()
                 or load_json(e00 / "metrics.json")["utterances"] != manifest["splits"]["dev_small"]["records"]
@@ -111,38 +108,51 @@ def main():
         parser.error("existing experiment: use --resume")
     check_start = time.monotonic()
     rows = check(train, manifest)
-    dev_rows = check(dev, manifest)
-    if not all(u.id.startswith("golos-train-") for u in rows):
-        raise ValueError("unexpected training IDs")
+    dev_rows = check(dev, load_json("data/golos_manifest.json") if dev.parent == Path("data") else manifest)
+    del rows
     commands = {
-        "features": ["features", "--data", train, "--out", feats, "--jobs", 8],
+        "features": ["features", "--data", train, "--out", feats, "--jobs", cfg["jobs"]],
         "lexicon": ["lexicon", "--data", train, "--out", lex],
         "lm": ["lm", "--data", train, "--out", lm],
-        "pack": ["pack", "--model", model, "--lm", lm, "--lexicon", lex],
+        "pack": ["pack", "--model", model, "--lm", lm, "--lexicon", cfg["decoding_lexicon"]],
         "evaluate": ["evaluate", "--data", dev, "--model", model, "--metrics", run / "metrics.json",
-                     "--out", run / "hypotheses.tsv", "--show", 1, "--jobs", 1 if smoke else 8],
+                     "--out", run / "hypotheses.tsv", "--show", 1, "--jobs", 1 if args.experiment == "E00" else cfg["jobs"]],
     }
     for stage in STAGES[first:last + 1]:
         t = check_start if stage == "check" else time.monotonic()
         print(f"[{args.experiment}] {stage}", flush=True)
         if stage in ("flat", "em", "align"):
             command = ["train", "--phase", stage, "--data", train, "--feats", feats,
-                       "--lexicon", lex, "--out", model, "--experiment", run, "--jobs", 8,
-                       "--seed", 42, "--algorithm", "baum-welch",
-                       "--mixtures", "1,2" if smoke else "1,2,4,8",
-                       "--iters", "3,2" if smoke else "6,4,4,4"]
+                       "--lexicon", lex, "--out", model, "--experiment", run, "--jobs", cfg["jobs"],
+                       "--seed", cfg["seed"], "--algorithm", cfg["algorithm"],
+                       "--mixtures", ",".join(map(str, stage_cfg["mixtures"])),
+                       "--iters", ",".join(map(str, stage_cfg["iterations"]))]
             if (run / "config.json").exists():
                 command.append("--resume")
             cli(list(map(str, command)))
             if stage == "align":
-                verify_alignment(run, model, rows, feats, lex)
+                verify_alignment(run, model, load_data_dir(train, need_text=True), feats, lex)
         elif stage in commands:
             if stage == "evaluate":
                 cli(["recognize", "--model", str(model), dev_rows[0].wav])
-            cli(list(map(str, commands[stage])))
+            if stage in ("lexicon", "lm"):
+                artifact = Path(commands[stage][-1])
+                stamp = artifact.with_name(artifact.name + ".source.json")
+                input_hash = manifest["splits"][train.name]["index_sha256"]["text"]
+                if cfg.get("external_" + stage):
+                    if not artifact.is_file():
+                        raise FileNotFoundError(artifact)
+                elif args.resume and stamp.exists() and artifact.exists() and load_json(stamp) == {
+                        "text": input_hash, "sha256": checksum(artifact)}:
+                    print("Reusing", artifact)
+                else:
+                    cli(list(map(str, commands[stage])))
+                    save_json(stamp, dict(text=input_hash, sha256=checksum(artifact)))
+            else:
+                cli(list(map(str, commands[stage])))
         elapsed = time.monotonic() - t
-        with (run.parent / (args.experiment + "_timings.jsonl")).open("a", encoding="utf8") as f:
-            f.write(json.dumps(dict(stage=stage, seconds=elapsed)) + "\n")
+        with (run.parent / (Path(args.experiment).stem + "_timings.jsonl")).open("a", encoding="utf8") as f:
+            f.write(json.dumps(dict(stage=stage, seconds=elapsed, peak_parent_bytes=peak_rss())) + "\n")
         print(f"{stage}: {elapsed:.2f} s", flush=True)
 
 

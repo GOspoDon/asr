@@ -20,17 +20,31 @@ def atomic_json(path, obj):
 
 def alignment_index(folder, utterances, refs):
     index = folder / "index.tsv"
-    rows = index.read_text(encoding="utf8").splitlines()
-    if rows[0] != "utt_id\tfile\tnum_frames" or len(rows) - 1 != len(utterances):
-        raise ValueError("incomplete alignment index")
+    from .alignment import reference
     paths, hashes = {}, []
-    for u, line in zip(utterances, rows[1:]):
-        uid, name, n = line.split("\t")
-        if (uid != u.id or int(n) != refs[uid].frames or not name.endswith(".npy")
-                or Path(name).name != name):
-            raise ValueError(f"invalid alignment for {u.id}")
-        paths[uid] = folder / name
-        hashes.append(checksum(paths[uid]))
+    previous = None
+    with index.open(encoding="utf8") as rows:
+        if next(rows, "").rstrip() != "utt_id\tfile\tnum_frames":
+            raise ValueError("invalid alignment header")
+        for u in utterances:
+            uid, name, n = next(rows, "").strip().split("\t")
+            if uid != u.id or int(n) != refs[uid].frames:
+                raise ValueError(f"invalid alignment for {u.id}")
+            ref = reference(folder, name, int(n))
+            paths[uid] = ref
+            if isinstance(ref, tuple):
+                path, offset, count = ref
+                if path != previous:
+                    previous, expected = path, 0
+                    hashes.append(checksum(path))
+                if offset != expected:
+                    raise ValueError(name)
+                paths[uid] = previous, offset, count
+                expected += count
+            else:
+                hashes.append(checksum(ref))
+        if next(rows, None) is not None:
+            raise ValueError("extra alignments")
     return paths, digest([checksum(index), hashes])
 
 

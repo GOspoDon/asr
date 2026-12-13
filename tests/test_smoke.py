@@ -31,7 +31,13 @@ class Smoke(unittest.TestCase):
             self.assertTrue((run / "checkpoints/00001/acoustic.npz").exists())
             frames = json.loads((run / "training.jsonl").read_text())["frames"]
             self.assertEqual(frames, sum(len(np.load(p)) for p in (run / "alignments").glob("*.npy")))
-            main(["pack", "--model", model, "--lexicon", lex, "--lm", lm])
+            from scripts.train_tri import inputs
+            decode = root / "decode.txt"
+            decode.write_bytes(Path(lex).read_bytes() + b"\n")
+            main(["pack", "--model", model, "--lexicon", str(decode), "--lm", lm])
+            inputs(run, Path(model), Path(train), Path(feats), Path(lex))
+            with self.assertRaisesRegex(ValueError, "incompatible monophone"):
+                inputs(run, Path(model), Path(train), Path(feats), decode)
             wav = str(root / "wav/dev_00000.wav")
             main(["recognize", "--model", model, "--max-active", "768", "--max-histories", "4", "--max-word-ends", "40", wav])
             main(["evaluate", "--model", model, "--data", str(root / "dev"),

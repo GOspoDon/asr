@@ -119,6 +119,10 @@ def _read_with_soundfile(path: str) -> Tuple[np.ndarray, int]:
 def load_audio(path: str, target_sr: int = 16000) -> np.ndarray:
     """Загружает файл, приводит к моно float32 с частотой target_sr."""
     if str(path).lower().endswith((".flac", ".opus", ".ogg")):
+        from .archive import audio_input
+        if ".tar#" in str(path):
+            x, sr = _read_with_soundfile(audio_input(path))
+            return resample(x, sr, target_sr)
         import subprocess
         from pathlib import Path
         # Decode at native rate, then use the same resampling path as WAV.

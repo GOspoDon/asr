@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
+from collections import deque
 
 import numpy as np
 
@@ -165,9 +166,14 @@ def train_acoustic(items, phones, dim, cfg, frame_shift_s=0.01, log=print, on_it
         total = Stats(S, M, D, len(m["bank"].transitions) * m["bank"].pdf_ids.shape[1])
         if cfg.n_jobs > 1:
             k = cfg.n_jobs * 4
-            jobs = [(data[i::k], m, to_dict(cfg), uniform) for i in range(k) if data[i::k]]
-            for st in ex.map(_worker, jobs):
-                total.add(st)
+            # Keep the original strided partition and summation order for exact resume.
+            pending = deque()
+            for i in range(min(k, len(data))):
+                pending.append(ex.submit(_worker, (data[i::k], m, to_dict(cfg), uniform)))
+                if len(pending) >= cfg.n_jobs + 1:
+                    total.add(pending.popleft().result())
+            for future in pending:
+                total.add(future.result())
         else:
             total.add(_worker((data, m, to_dict(cfg), uniform)))
         if not np.isfinite(total.score) or not np.isclose(total.occ.sum(), total.frames, rtol=1e-6):

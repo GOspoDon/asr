@@ -1,15 +1,16 @@
 """Within-word tied GMM-HMM training from immutable Golos mono artifacts."""
 import argparse
-import os
 from pathlib import Path
 import sys
 import time
 
-for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "BLIS_NUM_THREADS"):
-    os.environ[name] = "1"
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.recipe import recipe, configure_threads
+if __name__ == "__main__" and len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
+    configure_threads(recipe(sys.argv[1], tri=True))
+
 import numpy as np
+from ruasr.storage.alignment import read_alignment
 
 from ruasr.clustering.statistics import accumulate, state_runs
 from ruasr.clustering.tree import build_tree, ContextTree
@@ -28,10 +29,10 @@ from ruasr.storage.triphone import (alignment_index, atomic_json, load_moments, 
                                       save_moments, save_tied)
 from ruasr.training.trainer import train_acoustic, frame_alignments
 
-STAGES = "check expand stats tree init em align save".split()
+STAGES = "check expand stats tree init em align save pack evaluate".split()
 
 
-def inputs(base, model_dir, data, feats):
+def inputs(base, model_dir, data, feats, training_lexicon=None):
     meta = load_json(base / "config.json")
     mono, cfg, prior, _ = load_acoustic(model_dir)
     last = base / "checkpoints" / f"{sum(meta['training']['iters']):05d}"
@@ -39,7 +40,7 @@ def inputs(base, model_dir, data, feats):
     rows = load_data_dir(data, need_text=True)
     source = source_key(rows)
     store = FeatureStore(feats, source, cfg)
-    lex = model_dir / "lexicon.txt"
+    lex = training_lexicon or model_dir / "lexicon.txt"
     ident = identity(data, feats, lex, source, mono.phones, False)
     n = len(mono.phones)
     if (ident != meta["source"] or frontend(cfg, prior) != meta["frontend"]
@@ -49,6 +50,9 @@ def inputs(base, model_dir, data, feats):
             or not np.array_equal(mono.bank.transition_ids, np.arange(n))):
         raise ValueError("incompatible monophone artifacts")
     paths, alignment_hash = alignment_index(base / "alignments", rows, store.refs)
+    report = base / "alignment_stats.json"
+    if report.exists() and load_json(report).get("alignment_sha256", alignment_hash) != alignment_hash:
+        raise ValueError("changed mono alignment shards")
     ident.update(alignments=alignment_hash, acoustic=acoustic, frontend=digest(meta["frontend"]),
                  mode="within-word", boundary=-1)
     return rows, store, paths, mono, Lexicon.load(lex), ident, meta["training"]["sil_prob"]
@@ -58,16 +62,18 @@ def expand(rows, store, paths, mono, lexicon):
     symbols = mono.phone_to_id
     silence = isolated(mono.sil_id)
     inventory = {silence}
-    expanded = []
+    expanded = {}
     for u in rows:
-        words = [[symbols[p] for p in lexicon.prons[w][0]] for w in normalize_text(u.text)]
-        ctx = expand_words(words, mono.sil_id)
-        inventory.update(c for word in ctx for c in word)
-        expanded.append(ctx)
+        for w in normalize_text(u.text):
+            if w not in expanded:
+                phones = [symbols[p] for p in lexicon.prons[w][0]]
+                expanded[w] = expand_words([phones], mono.sil_id)[0]
+                inventory.update(expanded[w])
     ordered = sorted(inventory)
     ids = {c: i for i, c in enumerate(ordered)}
-    records = [(u.id, store.refs[u.id], paths[u.id], encode_words(ctx, ids))
-               for u, ctx in zip(rows, expanded)]
+    codes = {w: encode_words([ctx], ids)[0] for w, ctx in expanded.items()}
+    records = [(u.id, store.refs[u.id], paths[u.id], [codes[w] for w in normalize_text(u.text)])
+               for u in rows]
     return np.array(ordered, np.int32), records, ids[silence]
 
 
@@ -89,37 +95,58 @@ def diagnostics(model, tree, stats, fallback, records):
                             "score_per_frame", "failed", "peak_parent_bytes")} for r in records[1:]])
 
 
+def evaluate(cfg, out, root, jobs):
+    from ruasr.cli.main import main as cli
+    cli(["evaluate", "--model", str(out), "--data", cfg["dev"],
+         "--metrics", str(root / "evaluation.json"), "--out", str(root / "hypotheses.tsv"),
+         "--jobs", str(jobs), "--show", "1"])
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("experiment", choices=["smoke", "E02"])
+    parser.add_argument("experiment")
     parser.add_argument("--resume", action="store_true")
-    parser.add_argument("--jobs", type=int, default=8)
+    parser.add_argument("--jobs", type=int)
     parser.add_argument("--start", choices=STAGES, default="check",
                         help="require cached outputs of earlier stages, always verify source files")
-    parser.add_argument("--end", choices=STAGES, default="save",
+    parser.add_argument("--end", choices=STAGES,
                         help="run through this stage, reusing verified inputs")
     parser.add_argument("--check-parity", action="store_true")
     args = parser.parse_args()
-    smoke = args.experiment == "smoke"
+    recipe_cfg = recipe(args.experiment, tri=True)
+    tri = recipe_cfg["tri"]
+    if args.jobs is None:
+        args.jobs = recipe_cfg["jobs"]
+    if args.end is None:
+        args.end = "save" if args.experiment in ("smoke", "E02") else "evaluate"
     first = STAGES.index(args.start)
     if first > STAGES.index(args.end):
         parser.error("--start follows --end")
     if args.jobs < 1:
         parser.error("jobs must be positive")
-    if not smoke:
+    if first >= STAGES.index("pack"):
+        from ruasr.cli.main import main as cli
+        out = Path(tri["model"])
+        root = Path(tri["experiment"])
+        load_tied(out)
+        if args.start == "pack":
+            cli(["pack", "--model", str(out), "--lm", recipe_cfg["lm"],
+                 "--lexicon", recipe_cfg["decoding_lexicon"]])
+        if args.end == "evaluate":
+            evaluate(recipe_cfg, out, root, args.jobs)
+        return
+    if args.experiment == "E02":
         gate = Path("experiments/E02_smoke/metrics.json")
         if not gate.exists() or load_json(gate)["dev"]["failed"]:
             parser.error("finish the triphone smoke experiment first")
-    source = Path("experiments") / ("E00" if smoke else "E01")
-    root = Path("experiments") / ("E02_smoke" if smoke else "E02")
+    source = Path(recipe_cfg["source_mono"])
+    root, out = Path(tri["experiment"]), Path(tri["model"])
     prep = root / "preparation"
-    out = Path("models") / ("tri_smoke" if smoke else "tri_v1")
-    split = "smoke" if smoke else "train"
     if (root / "config.json").exists() and not args.resume and STAGES.index(args.end) >= 4:
         parser.error("use --resume for an existing experiment")
     prerequisites = {"tree": prep / "stats.npz", "init": prep / "tree.json",
                      "em": root / "checkpoints/00000/state.json",
-                     "align": root / "checkpoints" / ("00003" if smoke else "00012") / "state.json",
+                     "align": root / "checkpoints" / f"{sum(tri['iterations']):05d}" / "state.json",
                      "save": root / "alignments/index.tsv"}
     for stage, required in prerequisites.items():
         if first >= STAGES.index(stage) and not required.is_file():
@@ -135,11 +162,12 @@ def main():
         return stage == args.end
 
     rows, store, paths, mono, lex, ident, pause = inputs(
-        source, Path("models") / ("mono_smoke" if smoke else "mono_v1"),
-        Path("data") / split, Path("features") / split)
+        source, Path(recipe_cfg["mono"]["model"]), Path(recipe_cfg["data"]),
+        Path(recipe_cfg["feature_store"]), Path(recipe_cfg["training_lexicon"]))
     if done("check"):
         return
     contexts, records, sil = expand(rows, store, paths, mono, lex)
+    del paths, lex
     prep.mkdir(exist_ok=True, parents=True)
     print(f"{len(rows)} utterances, {len(contexts)} HMMs", flush=True)
     if done("expand"):
@@ -162,7 +190,7 @@ def main():
     if done("stats"):
         return
     qs = questions(mono.phones)
-    max_leaves, min_child = (240, 150) if smoke else (1000, 500)
+    max_leaves, min_child = tri["max_leaves"], tri["min_child"]
     stats_hash = checksum(stat_file)
     tree_path = prep / "tree.json"
     if not tree_path.exists():
@@ -180,8 +208,8 @@ def main():
     if done("tree"):
         return
     cfg, prior = store.cfg, store.prior
-    train_cfg = TrainConfig(algorithm="baum-welch", seed=42, n_jobs=args.jobs, sil_prob=pause,
-                            mixtures=[1, 2] if smoke else [1, 2, 4], iters=[2, 1] if smoke else [4, 4, 4])
+    train_cfg = TrainConfig(algorithm=recipe_cfg["algorithm"], seed=recipe_cfg["seed"], n_jobs=args.jobs, sil_prob=pause,
+                            mixtures=tri["mixtures"], iters=tri["iterations"])
     ident.update(tree=digest(obj), statistics=stats_hash)
     run = Experiment(root, train_cfg, cfg, prior, ident, resume=(root / "config.json").exists())
     if run.step < 0:
@@ -207,7 +235,7 @@ def main():
     same = np.arange(len(contexts))
     frames = 0
     for uid, ref, _, words in records:
-        a = np.load(files[uid], allow_pickle=False)
+        a = read_alignment(files[uid])
         if len(a) != ref.frames:
             raise ValueError(uid)
         state_runs(a, words, same, model.bank.pdf_ids, sil)
@@ -223,7 +251,7 @@ def main():
         raise ValueError("frontend mismatch")
     report = diagnostics(model, obj, stats, fallback, run.records)
     report.update(frames=frames, aligned=len(rows), alignment_sha256=final_hash,
-                  dev=compare(load_data_dir("data/dev_small" if smoke else "data/dev", need_text=True),
+                  dev=compare(load_data_dir(recipe_cfg["dev"], need_text=True),
                               mono, loaded, lookup, cfg, prior, pause, args.jobs))
     if report["dev"]["failed"] or any(r["failed"] for r in run.records[1:]):
         raise ValueError("unreachable training or development paths")
@@ -235,6 +263,16 @@ def main():
         report["seconds"] = previous["seconds"]
     atomic_json(root / "metrics.json", report)
     print(report["dev"])
+    if args.end == "save":
+        return
+    from ruasr.cli.main import main as cli
+    cli(["pack", "--model", str(out), "--lm", recipe_cfg["lm"],
+         "--lexicon", recipe_cfg["decoding_lexicon"]])
+    if done("pack"):
+        return
+    evaluate(recipe_cfg, out, root, args.jobs)
+    done("evaluate")
+    atomic_json(root / "timings.json", dict(seconds=timers, peak_parent_bytes=peak_rss()))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 """Recoverable iteration snapshots. The last published directory is authoritative."""
 import hashlib
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -20,10 +21,21 @@ def checksum(path):
         return h.hexdigest()
 
 
+@lru_cache(maxsize=1024)
+def _feature_hash(path, size, modified, inode):
+    # Reuse only within this process, across flat/em/align on immutable shards.
+    return checksum(path)
+
+
+def feature_hash(path):
+    stat = path.stat()
+    return _feature_hash(path.resolve(), stat.st_size, stat.st_mtime_ns, stat.st_ino)
+
+
 def identity(data, feats, lexicon, source, phones, yo):
     files = sorted(Path(feats).glob("shard_*.npy"))
     return dict(audio=source, text=checksum(Path(data) / "text"), lexicon=checksum(lexicon),
-                features=[checksum(Path(feats) / "manifest.json"), *map(checksum, files)],
+                features=[checksum(Path(feats) / "manifest.json"), *map(feature_hash, files)],
                 phones=digest(phones), yo_to_ye=yo)
 
 
@@ -152,11 +164,19 @@ class Experiment:
         path.mkdir(exist_ok=True)
         with (path / "index.tmp").open("w", encoding="utf8", newline="") as f:
             f.write("utt_id\tfile\tnum_frames\n")
-            for i, (uid, frames) in enumerate(rows):
+            batch, offset, shard = [], 0, 0
+            for uid, frames in rows:
                 if frames is None:
                     f.write(f"{uid}\t-\t0\n")
                     continue
-                name = f"{i:06d}.npy"
-                np.save(path / name, frames.astype(np.int32), allow_pickle=False)
-                f.write(f"{uid}\t{name}\t{len(frames)}\n")
+                batch.append(frames.astype(np.int32))
+                f.write(f"{uid}\t{shard:06d}.npy@{offset}\t{len(frames)}\n")
+                offset += len(frames)
+                if offset >= 1_000_000:
+                    np.save(path / f"{shard:06d}.npy", np.concatenate(batch))
+                    batch.clear()
+                    offset = 0
+                    shard += 1
+            if batch:
+                np.save(path / f"{shard:06d}.npy", np.concatenate(batch))
         (path / "index.tmp").replace(path / "index.tsv")

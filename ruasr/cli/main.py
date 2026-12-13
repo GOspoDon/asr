@@ -39,25 +39,23 @@ def parse_list(s: str, typ=float):
     return [typ(x) for x in s.split(",") if x.strip()]
 
 
-def sentences(texts: List[str], datas: List[str], yo_to_ye: bool = False) -> List[List[str]]:
-    """Предложения (списки слов) из текстовых файлов (по предложению в строке) и из data/text (после utt-id).
-    Предложения с цифрами/латиницей отбрасываются (числа и аббревиатуры не раскрываются)."""
-    lines: List[str] = []
-    for p in texts or []:
-        with open(p, "r", encoding="utf-8") as f:
-            lines += [l.rstrip("\n") for l in f]
-    for d in datas or []:
-        lines += list(read_kv(os.path.join(d, "text")).values())
-    out, bad = [], 0
-    for line in lines:
-        toks = normalize_text(line, yo_to_ye)
-        if toks and tokens_pronounceable(toks):
-            out.append(toks)
-        elif toks:
-            bad += 1
+def sentences(texts, datas, yo_to_ye=False):
+    """Stream normalized training sentences, retaining only the vocabulary."""
+    bad = 0
+    paths = [(p, False) for p in texts or []]
+    paths.extend((os.path.join(d, "text"), True) for d in datas or [])
+    for path, keyed in paths:
+        with open(path, encoding="utf8") as lines:
+            for line in lines:
+                if keyed:
+                    line = line.strip().partition(" ")[2]
+                toks = normalize_text(line, yo_to_ye)
+                if toks and tokens_pronounceable(toks):
+                    yield [sys.intern(word) for word in toks]
+                elif toks:
+                    bad += 1
     if bad:
-        log(f"[текст] отброшено предложений с цифрами/латиницей: {bad}")
-    return out
+        log(f"Skipped {bad} invalid sentences")
 
 
 # ============================================================================ подготовка и обучение
@@ -82,12 +80,20 @@ def cmd_lexicon(a):
 
 def cmd_lm(a):
     from ruasr.language.ngram import NGramLM
-    sents = sentences(a.text, a.data, a.yo_to_ye)
-    if not sents:
+    from itertools import chain
+    stream = enumerate(sentences(a.text, a.data, a.yo_to_ye), 1)
+    first = next(stream, None)
+    if first is None:
         sys.exit("Нет предложений: укажите --text и/или --data")
-    lm = NGramLM.train(sents, order=a.order, min_count=a.min_count, max_vocab=a.max_vocab)
+    def counted():
+        nonlocal count
+        for count, sentence in chain([first], stream):
+            yield sentence
+
+    count = 0
+    lm = NGramLM.train(counted(), order=a.order, min_count=a.min_count, max_vocab=a.max_vocab)
     lm.write_arpa(a.out)
-    log(f"[ЯМ] предложений: {len(sents)}, слов в словаре: {len(lm.vocab())}, порядок {a.order} -> {a.out}")
+    log(f"[ЯМ] предложений: {count}, слов в словаре: {len(lm.vocab())}, порядок {a.order} -> {a.out}")
 
 
 def cmd_train(a):
@@ -104,6 +110,7 @@ def cmd_train(a):
     phones = all_phones()
     p2i = {p: i for i, p in enumerate(phones)}
     items, ids, no_feats, no_pron = [], [], 0, 0
+    encoded = {w: [p2i.get(p) for p in prons[0]] for w, prons in lex.prons.items()}
     for u in utts:
         toks = normalize_text(u.text, a.yo_to_ye)
         if u.id not in feats:
@@ -112,7 +119,7 @@ def cmd_train(a):
             no_pron += 1
         else:
             ids.append(u.id)
-            items.append((feats[u.id], [[p2i[p] for p in lex.prons[w][0]] for w in toks]))
+            items.append((feats[u.id], [encoded[w] for w in toks]))
     log(f"[данные] записей для обучения: {len(items)} (нет признаков: {no_feats}; нет произношения/цифры/латиница: {no_pron})")
     tcfg = TrainConfig(n_jobs=a.jobs, algorithm=a.algorithm, seed=a.seed)
     if a.mixtures:
@@ -135,7 +142,10 @@ def cmd_train(a):
     if a.phase == "flat" and restored:
         log(f"Flat start already complete (step {run.step})")
         return
-    if a.phase == "align":
+    if a.phase == "em" and restored and run.step == sum(tcfg.iters):
+        model = restored[0]
+        save_acoustic(a.out, model, feat_cfg, prior)
+    elif a.phase == "align":
         if not restored or run.step != sum(tcfg.iters):
             raise ValueError("alignment requires completed training")
         model = restored[0]

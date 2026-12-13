@@ -1,0 +1,46 @@
+{
+  "data": "data/train",
+  "dev": "data/dev",
+  "manifest": "data/golos_manifest.json",
+  "feature_store": "features/train",
+  "source_mono": "experiments/E01",
+  "training_lexicon": "experiments/E01_lexicon.txt",
+  "decoding_lexicon": "experiments/E01_lexicon.txt",
+  "lm": "experiments/E01_lm.arpa.gz",
+  "jobs": 8,
+  "blas_threads": 1,
+  "seed": 42,
+  "algorithm": "baum-welch",
+  "mono": {
+    "model": "models/mono_v1",
+    "experiment": "experiments/E01",
+    "mixtures": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "iterations": [
+      6,
+      4,
+      4,
+      4
+    ]
+  },
+  "tri": {
+    "model": "models/tri_v1",
+    "experiment": "experiments/E02",
+    "max_leaves": 1000,
+    "min_child": 500,
+    "mixtures": [
+      1,
+      2,
+      4
+    ],
+    "iterations": [
+      4,
+      4,
+      4
+    ]
+  }
+}

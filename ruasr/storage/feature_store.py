@@ -15,9 +15,20 @@ HEADER = "utt_id\tshard_id\toffset\tnum_frames"
 
 def source_key(utts):
     h = hashlib.sha256()
+    from ruasr.audio.archive import location
+    archives = {}
     for u in utts:
-        path = Path(u.wav).resolve()
-        stat = path.stat()
+        path, offset, size = location(u.wav)
+        if offset is None:
+            path = path.resolve()
+            stat = path.stat()
+        else:
+            if path not in archives:
+                archives[path] = path.stat()
+            stat = archives[path]
+            if offset + size > stat.st_size:
+                raise ValueError(u.wav)
+            path = u.wav
         h.update(digest([u.id, str(path), stat.st_size, stat.st_mtime_ns]).encode())
     return h.hexdigest()
 
@@ -56,6 +67,7 @@ class FeatureStore:
         sizes = manifest["frames"]
         if not sizes:
             raise ValueError("empty store")
+        paths = [shard(root, i) for i in range(len(sizes))]
         for i, size in enumerate(sizes):
             a = np.load(shard(root, i), mmap_mode="r", allow_pickle=False)
             if a.shape != (size, self.cfg.feat_dim) or a.dtype != np.float32 or not a.flags.c_contiguous:
@@ -73,7 +85,7 @@ class FeatureStore:
                 if (not uid or uid in self.refs or sid >= len(sizes) or i != sid
                         or start != offset or n <= 0 or start + n > sizes[i]):
                     raise ValueError("invalid index row")
-                self.refs[uid] = FeatureRef(shard(root, i), np.int64(start), n)
+                self.refs[uid] = FeatureRef(paths[i], np.int64(start), n)
                 offset += n
                 if offset == sizes[i]:
                     sid, offset = sid + 1, 0

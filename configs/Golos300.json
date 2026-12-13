@@ -1,0 +1,50 @@
+{
+  "data": "data/golos_full/300",
+  "dev": "data/dev",
+  "manifest": "data/golos_full/golos_manifest.json",
+  "feature_store": "features/E04_Golos300",
+  "source_mono": "experiments/E04_Golos300_mono",
+  "training_lexicon": "experiments/E04_Golos300_lexicon.txt",
+  "decoding_lexicon": "experiments/E04_Golos300_lexicon.txt",
+  "lm": "experiments/E04_Golos300_lm.arpa.gz",
+  "jobs": 8,
+  "blas_threads": 1,
+  "seed": 42,
+  "algorithm": "baum-welch",
+  "mono": {
+    "model": "models/E04_Golos300_mono",
+    "experiment": "experiments/E04_Golos300_mono",
+    "mixtures": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "iterations": [
+      6,
+      4,
+      4,
+      4,
+      4
+    ]
+  },
+  "tri": {
+    "model": "models/E04_Golos300_tri",
+    "experiment": "experiments/E04_Golos300_tri",
+    "max_leaves": 3000,
+    "min_child": 1000,
+    "mixtures": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "iterations": [
+      4,
+      4,
+      4,
+      4
+    ]
+  }
+}

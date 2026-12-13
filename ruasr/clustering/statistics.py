@@ -3,6 +3,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
+from ruasr.storage.alignment import read_alignment
 
 
 @dataclass
@@ -65,7 +66,7 @@ def _accumulate(args):
     result = Moments.zeros(len(mapping), dim)
     cache = {}
     for uid, ref, filename, words in rows:
-        path = np.load(filename, allow_pickle=False)
+        path = read_alignment(filename)
         try:
             if len(path) != ref.frames:
                 raise ValueError("frame count mismatch")
