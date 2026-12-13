@@ -4,6 +4,9 @@ from .context import BOUNDARY
 
 def questions(phones):
     vowels = set("aoueiy")
+    stressed = {p+"1" for p in vowels} & set(phones)
+    reduced = {"ax","ix"} & set(phones)
+    vowels |= stressed | reduced
     consonants = set(phones) - vowels - {"sil"}
     soft = {p for p in consonants if p.endswith("j")} | ({"ch", "sch"} & consonants)
 
@@ -26,6 +29,9 @@ def questions(phones):
         "nasal": series("m n"), "lateral": series("l"), "trill": series("r"),
         "glide": series("j"),
     }
+    if stressed or reduced:
+        groups.update(stressed=stressed, reduced=reduced, plain=vowels-stressed-reduced,
+                      front={"i","i1","e","e1","ix"}, rounded={"o","o1","u","u1"})
     groups.update({"phone_" + p: {p} for p in phones if p != "sil"})
     entries = []
     for side in ("left", "right"):

@@ -38,6 +38,9 @@ class Arcs:
             self.cache[i] = [(j, pid, Edge(j, cost)) for j, pid, cost in self.arcs[i]]
         return self.cache[i]
 
+    def __len__(self):
+        return len(self.arcs)
+
 
 def trace(m, cfg, e, expected):
     tree = copy(m.tree)
@@ -148,11 +151,11 @@ def first_loss(m, cfg, e, path):
         optional = wi >= 0
         if optional:
             word = path["words"][wi]["word"]
-            score += cfg.word_penalty + dec._lm(word, hist)
+            score += cfg.word_penalty + dec._lm(word, hist) + tree.weights.get((node,word),0.)
             hist = hist[1:]+(word,) if hist else ()
             if not any(h == hist and opt and abs(s-score) < 1e-6 for s, h, bp, opt in dec.starts):
                 # Reconstruct word-end order before history recombination.
-                ends = [(s+tree.forward[j]+cfg.word_penalty+dec._lm(w, h),
+                ends = [(s+tree.forward[j]+cfg.word_penalty+dec._lm(w, h)+tree.weights.get((j,w),0.),
                          h[1:]+(w,) if h else (), j, w)
                         for s, h, _, j in dec.active for w in tree.ends.get(j, ())]
                 ends.sort(key=lambda x: -x[0])

@@ -75,19 +75,24 @@ def detail(m, cfg, e, words, variants, frames, ids, expected):
         i, j = round(s["begin"]*100), round(s["end"]*100)
         s["acoustic"] = float(e[np.arange(i, j), ids[i:j]].sum())
     result = components(m, cfg, words, spans)
+    if getattr(m.lexicon, "weights", None):
+        prior = sum(m.lexicon.log_weight(w,v) for w,v in zip(words,variants))
+        result["components"]["pronunciation"] = prior
+        result["score"] += prior
     if not math.isclose(result["score"], expected, rel_tol=1e-10, abs_tol=1e-6):
         raise ArithmeticError((result, expected))
     return dict(**result, words=labels, segments=spans)
 
 
-def constrained(m, cfg, e, words):
+def constrained(m, cfg, e, words, *, fixed=None):
     missing = [w for w in words if w not in m.lexicon]
     if missing or not words:
         return dict(available=not missing, reachable=False, oov=missing)
     am = m.acoustic
     best = None
     prons = [m.lexicon.prons[w] for w in words]
-    for variants in product(*(range(len(p)) for p in prons)):
+    for variants in product(*([fixed[i]] if fixed and i in fixed else range(len(p))
+                              for i,p in enumerate(prons))):
         ctx = [isolated(am.sil_id)]
         seq = []
         for v, options in zip(variants, prons):
@@ -101,6 +106,8 @@ def constrained(m, cfg, e, words):
         if path is None:
             continue
         total = score + language(m, cfg, words)+len(words)*cfg.word_penalty
+        if getattr(m.lexicon, "weights", None):
+            total += sum(m.lexicon.log_weight(w,v) for w,v in zip(words,variants))
         if best is None or total > best["score"]:
             frames = [(am.phones[ctx[g.hmm[j]][1]], int(g.word[j]), int(j%3)) for j in path]
             best = detail(m, cfg, e, words, variants, frames, g.pid[path], total)

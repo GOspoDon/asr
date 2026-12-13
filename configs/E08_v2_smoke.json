@@ -1,0 +1,38 @@
+{
+  "data": "data/smoke",
+  "dev": "data/dev_small",
+  "manifest": "data/golos_manifest.json",
+  "feature_store": "features/smoke",
+  "source_mono": "experiments/E08/E08_v2_smoke_mono",
+  "training_lexicon": "experiments/E08/v2_train.txt",
+  "decoding_lexicon": "experiments/E08/v2.txt",
+  "lm": "experiments/E01_lm.arpa.gz",
+  "jobs": 4,
+  "blas_threads": 1,
+  "seed": 42,
+  "algorithm": "baum-welch",
+  "mono": {
+    "model": "models/E08_v2_smoke_mono",
+    "experiment": "experiments/E08/E08_v2_smoke_mono",
+    "mixtures": [
+      1
+    ],
+    "iterations": [
+      1
+    ]
+  },
+  "tri": {
+    "model": "models/E08_v2_smoke_tri",
+    "experiment": "experiments/E08/E08_v2_smoke_tri",
+    "max_leaves": 240,
+    "min_child": 150,
+    "mixtures": [
+      1
+    ],
+    "iterations": [
+      1
+    ]
+  },
+  "external_lexicon": true,
+  "external_lm": true
+}

@@ -107,19 +107,26 @@ def cmd_train(a):
     utts = [u for u in utts if u.text]
     feat_cfg, prior, feats = store.cfg, store.prior, store.refs
     lex = Lexicon.load(a.lexicon)
-    phones = all_phones()
+    phones = all_phones() + lex.extra_phones
+    if len(set(phones)) != len(phones):
+        raise ValueError("duplicate training phones")
     p2i = {p: i for i, p in enumerate(phones)}
     items, ids, no_feats, no_pron = [], [], 0, 0
-    encoded = {w: [p2i.get(p) for p in prons[0]] for w, prons in lex.prons.items()}
+    encoded = {(w,i): [p2i.get(p) for p in pron] for w, prons in lex.prons.items()
+               for i,pron in enumerate(prons)}
     for u in utts:
         toks = normalize_text(u.text, a.yo_to_ye)
         if u.id not in feats:
             no_feats += 1
-        elif not toks or not all(w in lex for w in toks) or any(p not in p2i for w in toks for p in lex.prons[w][0]):
+        elif not toks or not all(w in lex for w in toks):
             no_pron += 1
         else:
+            seq = [encoded[key] for key in lex.selected(u.id,toks)]
+            if any(None in pron for pron in seq):
+                no_pron += 1
+                continue
             ids.append(u.id)
-            items.append((feats[u.id], [encoded[w] for w in toks]))
+            items.append((feats[u.id], seq))
     log(f"[данные] записей для обучения: {len(items)} (нет признаков: {no_feats}; нет произношения/цифры/латиница: {no_pron})")
     tcfg = TrainConfig(n_jobs=a.jobs, algorithm=a.algorithm, seed=a.seed)
     if a.mixtures:

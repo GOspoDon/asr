@@ -36,9 +36,9 @@ def check(split, manifest):
 
 
 def verify_alignment(run, model, rows, feats, lex):
-    """Check all exported states against the first pronunciation and training frames."""
+    """Check all exported states against frozen pronunciations and training frames."""
     refs = FeatureStore(feats, source_key(rows)).refs
-    pronunciations = Lexicon.load(lex).prons
+    dictionary = Lexicon.load(lex)
     count = len(rows)
     acoustic = load_acoustic(model)[0]
     folder = run / "alignments"
@@ -63,8 +63,8 @@ def verify_alignment(run, model, rows, feats, lex):
         if (groups[:, :, [0, 3]] != groups[:, :1, [0, 3]]).any():
             raise ValueError(f"changed HMM inside a state chain {uid}")
         observed = [(h, w) for h, _, _, w in groups[:, 0] if w >= 0]
-        expected = [(phone_ids[ph], w) for w, word in enumerate(normalize_text(row.text))
-                    for ph in pronunciations[word][0]]
+        expected = [(phone_ids[ph], w) for w, (word,v) in enumerate(dictionary.selected(uid,normalize_text(row.text)))
+                    for ph in dictionary.prons[word][v]]
         if observed != expected or (a[a[:, 3] == -1, 0] != acoustic.sil_id).any():
             raise ValueError(f"incorrect word or phone sequence {uid}")
         frames += len(a)

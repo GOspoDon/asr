@@ -64,15 +64,15 @@ def expand(rows, store, paths, mono, lexicon):
     inventory = {silence}
     expanded = {}
     for u in rows:
-        for w in normalize_text(u.text):
-            if w not in expanded:
-                phones = [symbols[p] for p in lexicon.prons[w][0]]
-                expanded[w] = expand_words([phones], mono.sil_id)[0]
-                inventory.update(expanded[w])
+        for w,v in lexicon.selected(u.id,normalize_text(u.text)):
+            if (w,v) not in expanded:
+                phones = [symbols[p] for p in lexicon.prons[w][v]]
+                expanded[w,v] = expand_words([phones], mono.sil_id)[0]
+                inventory.update(expanded[w,v])
     ordered = sorted(inventory)
     ids = {c: i for i, c in enumerate(ordered)}
     codes = {w: encode_words([ctx], ids)[0] for w, ctx in expanded.items()}
-    records = [(u.id, store.refs[u.id], paths[u.id], [codes[w] for w in normalize_text(u.text)])
+    records = [(u.id, store.refs[u.id], paths[u.id], [codes[k] for k in lexicon.selected(u.id,normalize_text(u.text))])
                for u in rows]
     return np.array(ordered, np.int32), records, ids[silence]
 

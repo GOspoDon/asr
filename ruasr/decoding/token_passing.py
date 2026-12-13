@@ -57,12 +57,16 @@ class LexiconTree:
         self.pause_nodes = range(1, self.sil_end + 1)
         self.pause = children[0].pop()
         trie.clear()  # Optional silence cannot share its exit with a lexical phone.
+        self.weights = {}
         for word, variants in sorted(lexicon.prons.items()):
-            for pron in variants:
+            for v,pron in enumerate(variants):
                 parent = 0
                 for ctx in expand_word([phone_to_id[p] for p in pron], sil_id):
                     parent = append(parent, ctx)
                 labels = ends.setdefault(parent, [])
+                if word in getattr(lexicon,"weights",{}):
+                    self.weights[parent,word] = max(self.weights.get((parent,word),NEG),
+                                                    lexicon.log_weight(word,v))
                 if word not in labels:
                     labels.append(word)
         self.arcs = [[(j, pdf[j], cost) for j, cost in row if cost != NEG]
@@ -93,7 +97,7 @@ class StreamingDecoder:
         self.tree, self.cfg = tree, cfg
         self.recombine_first = recombine_first
         self.preview = None
-        if lookahead and (cfg.lm_scale or cfg.word_penalty):
+        if lookahead and (cfg.lm_scale or cfg.word_penalty or tree.weights):
             from .lookahead import get_preview
             self.preview = get_preview(tree, lm, cfg.lm_scale)
         self.lp = lru_cache(32768)(lm.logprob)
@@ -180,6 +184,8 @@ class StreamingDecoder:
             elif j in tree.ends:
                 for w in tree.ends[j]:
                     value = s+tree.forward[j]+cfg.word_penalty+self._lm(w, h)
+                    if tree.weights:
+                        value += tree.weights.get((j,w),0.)
                     if value > NEG:
                         words.append((value, h[1:]+(w,) if h else (), bp, w))
         stats['completed'] += len(words)

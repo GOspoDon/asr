@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import re
+import math
 from typing import Dict, Iterable, List, Optional, Tuple
 
 # ----------------------------------------------------------------------------- нормализация
@@ -156,6 +157,20 @@ class Lexicon:
 
     def __init__(self):
         self.prons: Dict[str, List[Tuple[str, ...]]] = {}
+        self.weights = {}
+        self.choices = {}
+        self.extra_phones = []
+
+    def selected(self, uid, words):
+        """Frozen MAP choices for acoustic training, indexed by token position."""
+        for i, word in enumerate(words):
+            v = self.choices.get((uid, i), 0)
+            if not 0 <= v < len(self.prons[word]):
+                raise ValueError(f"invalid pronunciation for {uid}/{i}")
+            yield word, v
+
+    def log_weight(self, word, variant):
+        return math.log(self.weights[word][variant]) if word in self.weights else 0.
 
     def add(self, word: str, phones: Iterable[str]) -> None:
         p = tuple(phones)
@@ -190,9 +205,14 @@ class Lexicon:
 
     def save(self, path: str) -> None:
         with open(path, "w", encoding="utf-8") as f:
+            if self.extra_phones:
+                print("#@phones", *self.extra_phones, file=f)
+            for (uid,i),v in sorted(self.choices.items()):
+                print("#@choice", uid, i, v, file=f)
             for w in self.words():
-                for p in self.prons[w]:
-                    f.write(f"{w}\t{' '.join(p)}\n")
+                for i,p in enumerate(self.prons[w]):
+                    weight = f"@{self.weights[w][i]} " if w in self.weights else ""
+                    f.write(f"{w}\t{weight}{' '.join(p)}\n")
 
     @classmethod
     def load(cls, path: str) -> "Lexicon":
@@ -201,9 +221,23 @@ class Lexicon:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             for line in f:
                 line = line.strip()
+                if line.startswith("#@phones "):
+                    lex.extra_phones = line.split()[1:]
+                if line.startswith("#@choice "):
+                    _, uid, i, v = line.split()
+                    lex.choices[uid,int(i)] = int(v)
                 if not line or line.startswith("#"):
                     continue
                 parts = line.split()
                 if len(parts) >= 2:
-                    lex.add(re.sub(r"\(\d+\)$", "", parts[0]).lower(), parts[1:])
+                    word = re.sub(r"\(\d+\)$", "", parts[0]).lower()
+                    if parts[1].startswith("@"):
+                        if len(parts)<3:
+                            raise ValueError(word)
+                        lex.weights.setdefault(word, []).append(float(parts.pop(1)[1:]))
+                    lex.add(word, parts[1:])
+        for w, probs in lex.weights.items():
+            if (len(probs)!=len(lex.prons[w]) or not all(0 < p <= 1 for p in probs)
+                    or not math.isclose(sum(probs),1.,abs_tol=1e-8)):
+                raise ValueError(f"invalid pronunciation probabilities for {w}")
         return lex

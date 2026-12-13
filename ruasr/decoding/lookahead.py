@@ -27,6 +27,7 @@ class Preview:
         self.group = [-1]*len(tree.arcs)
         self.branches = []
         self.words = []
+        self.priors = []
         self.unigram = []
         positions = defaultdict(list)
 
@@ -36,7 +37,9 @@ class Preview:
             for word in labels:
                 positions[word].append(len(self.words))
                 self.words.append(word)
-                self.unigram.append(scale*lm.logprob(word, ()))
+                weight = tree.weights.get((j,word),0.)
+                self.priors.append(weight)
+                self.unigram.append(scale*lm.logprob(word, ()) + weight)
             children = [visit(child) for child, _, _ in tree.arcs[j] if child != j]
             if not labels and len(children) == 1:
                 group = children[0]
@@ -67,7 +70,7 @@ class Preview:
         if not order:
             return -float("inf")
         if self.overrides is None or len(order) == 1:
-            return max(self.scale*self.lm.logprob(self.words[i], h) for i in order)
+            return max(self.scale*self.lm.logprob(self.words[i], h)+self.priors[i] for i in order)
         while len(h) > 1 and h[0] == h[1] == BOS:
             h = h[1:]
         if not h:
@@ -84,7 +87,7 @@ class Preview:
             probs = self.lm.probs[len(h)+1]
             for i in ids[bisect_left(ids, lo):bisect_left(ids, hi)]:
                 if i not in shadowed:
-                    value = max(value, self.scale*(bow+probs[h+(self.words[i],)]))
+                    value = max(value, self.scale*(bow+probs[h+(self.words[i],)])+self.priors[i])
                     shadowed.add(i)
             bow += self.lm.bows[len(h)].get(h, 0.)
             h = h[1:]
