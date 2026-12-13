@@ -2,6 +2,8 @@
 
 [E04. Подготовка Golos Full, конфигурации, обучение и resume](docs/E04.md)
 
+[E06. Оценка Golos100, диагностика ошибок и экспериментальный LM lookahead](docs/E06.md)
+
 Реальное время, локально на CPU, GMM-HMM, MFCC (13 + Δ + ΔΔ = 39), N-граммная ЯМ + G2P, микрофон / файлы / обучение.
 [Архитектура](docs/architecture.md) · [Форматы](docs/formats.md) · [План](docs/ROADMAP.md) · [Проверки](docs/BASELINE.md)
 

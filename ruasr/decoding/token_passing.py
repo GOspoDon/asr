@@ -80,13 +80,18 @@ class Trace:
 class StreamingDecoder:
     """A frame stores (score, history, trace, emitting node). No global trace arena."""
 
-    def __init__(self, tree, lm, cfg):
+    def __init__(self, tree, lm, cfg, *, lookahead=False, recombine_first=False):
         if not (0 <= cfg.sil_prob <= 1 and cfg.beam > 0 and
                 math.isfinite(cfg.lm_scale) and math.isfinite(cfg.word_penalty) and
                 all(type(k) is int and k >= 0 for k in
                     (cfg.max_active, cfg.max_histories, cfg.max_word_ends))):
             raise ValueError("invalid search limits")
         self.tree, self.cfg = tree, cfg
+        self.recombine_first = recombine_first
+        self.preview = None
+        if lookahead and (cfg.lm_scale or cfg.word_penalty):
+            from .lookahead import get_preview
+            self.preview = get_preview(tree, lm, cfg.lm_scale)
         self.lp = lru_cache(32768)(lm.logprob)
         self.initial = (BOS,) * (lm.order-1)
         p = cfg.sil_prob
@@ -136,11 +141,26 @@ class StreamingDecoder:
         t2 = perf_counter()
         stats['recombination_s'] += t2-t1
         # Stable insertion order breaks ties, including at the active-token cap.
-        ranked = sorted(winners.values(), key=score, reverse=True)
-        cutoff = ranked[0][0]-cfg.beam if ranked else NEG
-        if cfg.max_active:
-            ranked = ranked[:cfg.max_active]
-        self.active = [tok for tok in ranked if tok[0] >= cutoff]
+        if self.preview is None or (not cfg.max_active and math.isinf(cfg.beam)):
+            ranked = sorted(winners.values(), key=score, reverse=True)
+            cutoff = ranked[0][0]-cfg.beam if ranked else NEG
+            if cfg.max_active:
+                ranked = ranked[:cfg.max_active]
+            self.active = [tok for tok in ranked if tok[0] >= cutoff]
+        else:
+            # Only the pruning key changes. The path retains its original score.
+            preview = self.preview
+            groups, best, penalty = preview.group, preview.best, cfg.word_penalty
+            scored = []
+            for tok in winners.values():
+                s, h, bp, j = tok
+                group = groups[j]
+                bonus = (best(group, h) + penalty if group >= 0
+                         else preview(j, h, penalty, bp is not None))
+                scored.append((s + bonus, tok))
+            scored.sort(key=score, reverse=True)
+            cutoff = scored[0][0]-cfg.beam if scored else NEG
+            self.active = [tok for value,tok in scored[:cfg.max_active or None] if value >= cutoff]
         stats['dropped'] += len(winners)-len(self.active)
         stats['frames'] += 1
         stats['active'] += len(self.active)
@@ -160,14 +180,15 @@ class StreamingDecoder:
                         words.append((value, h[1:]+(w,) if h else (), bp, w))
         stats['completed'] += len(words)
         words.sort(key=score, reverse=True)
-        if cfg.max_word_ends:
+        if cfg.max_word_ends and not self.recombine_first:
             stats['dropped'] += max(0, len(words)-cfg.max_word_ends)
             words = words[:cfg.max_word_ends]
         seen = set()
         for s, h, bp, w in words:
             if h in seen:
                 stats['merged'] += 1
-            elif s < words[0][0]-cfg.beam or (cfg.max_histories and len(seen) >= cfg.max_histories):
+            elif (s < words[0][0]-cfg.beam or (cfg.max_histories and len(seen) >= cfg.max_histories)
+                  or (self.recombine_first and cfg.max_word_ends and len(seen) >= cfg.max_word_ends)):
                 stats['dropped'] += 1
             else:
                 seen.add(h)
