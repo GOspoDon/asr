@@ -1,6 +1,7 @@
 """Compare production search with exact Viterbi for fixed word strings."""
 from itertools import product, groupby
 import math
+import hashlib
 import numpy as np
 from ruasr.acoustic.hmm import HMMBank
 from ruasr.decoding.token_passing import StreamingDecoder
@@ -120,6 +121,7 @@ def analyze(m, cfg, e, reference, detailed=False):
     rp = phones(text)
     hp = [p for word in hyp.words for p in m.lexicon.prons[word][0]]
     result = dict(text=text, hypothesis=hyp.text, reference_phones=rp, hypothesis_phones=hp,
+                  frames=len(e), emissions_sha256=hashlib.sha256(np.ascontiguousarray(e)).hexdigest(),
                   reference_source="G2P", oov=[w for w in ref if w not in m.lexicon],
                   decoder_score=hyp.score if math.isfinite(hyp.score) else None,
                   ends=hyp.end_frames, dropped=stats["dropped"], CER=cer([text], [hyp.text]),
@@ -133,6 +135,13 @@ def analyze(m, cfg, e, reference, detailed=False):
         if h.get("reachable"):
             result["reference_advantage"] = r["score"]-h["score"]
             result["delta"] = {k: v-h["components"][k] for k, v in r["components"].items()}
+            if not math.isclose(sum(result["delta"].values()), result["reference_advantage"], abs_tol=1e-6):
+                raise ArithmeticError("inconsistent forced alignment scores")
+    if detailed and ref:
+        result["forced_comparison"] = dict(
+            status="OOV" if result["oov"] else "ok" if "delta" in result else "no_complete_path",
+            scores={key: dict(reference=r["components"][key], hypothesis=h["components"][key],
+                              difference=delta) for key, delta in result.get("delta", {}).items()})
     if h.get("reachable"):
         result["pruning_gap"] = h["score"]-hyp.score
     if hyp.words and (detailed or any(len(m.lexicon.prons[w]) > 1 for w in hyp.words)):

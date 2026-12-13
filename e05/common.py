@@ -6,7 +6,8 @@ from ruasr.phonetics.g2p import normalize_text, g2p_word
 from ruasr.runtime.model import ASRModel
 
 OUT = Path("experiments/E05")
-MODELS = {"E01": "models/mono_v1", "E02": "models/tri_v1"}
+MODELS = {"E01": "models/mono_v1", "E02": "models/tri_v1",
+          "Golos100": "models/E04_Golos100_tri"}
 
 
 def model(name):

@@ -3,7 +3,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from ruasr.data.kaldi import read_kv
 from ruasr.phonetics.g2p import g2p_word, normalize_text, Lexicon
-from .common import MODELS, OUT, dump
+from .common import MODELS as ALL_MODELS, OUT, dump
+
+MODELS = {name: ALL_MODELS[name] for name in ("E01", "E02")}
 
 
 def probe(text):

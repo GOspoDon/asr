@@ -39,6 +39,7 @@ def main():
             p.add_argument("--seconds", type=float, default=20)
             p.add_argument("--block-ms", type=float, default=100)
             p.add_argument("--end-silence", type=float, default=.8)
+            p.add_argument("--pre-roll-ms", type=int, default=400, choices=range(300, 501, 20))
             p.add_argument("--out", required=True, help="new directory")
     args = parser.parse_args()
     action = args.action
