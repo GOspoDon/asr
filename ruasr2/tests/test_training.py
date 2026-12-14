@@ -447,3 +447,21 @@ class Pipeline(unittest.TestCase):
             self.assertGreater(model.manifest["pdfs"], len(parents) if len(parents) == len(tree["roots"]) else len(tree["roots"]))
             self.assertEqual(model.acoustic_scores(x).shape[1], model.manifest["pdfs"])
             del model
+            cfg["run"] = "expanded_resume"
+            path.write_text(json.dumps(cfg))
+            real_save = train.save
+
+            def interrupt(*args):
+                real_save(*args)
+                if args[-1] == 5:
+                    raise InterruptedError
+
+            with patch.object(train, "fit_tree", split_tree):
+                with patch.object(train, "save", interrupt), self.assertRaises(InterruptedError):
+                    train.train(path)
+                resumed = train.train(path, True)
+            with np.load(expanded / "weights.npz") as a, np.load(resumed / "weights.npz") as b:
+                self.assertEqual(set(a.files), set(b.files))
+                for key in a.files:
+                    np.testing.assert_array_equal(a[key], b[key])
+
