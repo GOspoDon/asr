@@ -70,6 +70,32 @@ def phone_loop(size, phone_lm=None):
     return hmm(ids, ids, ids, [(i, j) for i in ids for j in ids], size, phone_lm)
 
 
+def context_loop(lex, size, tree, phone_lm=None):
+    """Phone loop over observed within-word contexts and legal boundary joins.
+
+    Keep context identities separate from tied PDF identities. Entry weights
+    match the numerator; this is a weighted acceptor, not a normalized LM
+    over context states.
+    """
+    keys = sorted({(-1, 0, -1)} | {
+        key for variants in lex.values() for pron in variants
+        for key in contexts(pron)
+    })
+    starts = [i for i, key in enumerate(keys) if key[0] == -1]
+    ends = [i for i, key in enumerate(keys) if key[2] == -1]
+    by_pair = {}
+    for i, (l, p, r) in enumerate(keys):
+        by_pair.setdefault((l, p), []).append(i)
+    links = []
+    for i, (l, p, r) in enumerate(keys):
+        targets = starts if r == -1 else by_pair.get((p, r), ())
+        links.extend((i, j) for j in targets)
+    g = hmm([k[1] for k in keys], starts, ends, links, size, phone_lm)
+    g.contexts = tuple(keys)
+    g.pdf = np.asarray([lookup(tree, key) for key in keys], dtype=np.int32)
+    return g
+
+
 def transcript(words, lex, size, phone_lm=None, tree=None):
     # Parallel pronunciation chains, with an optional silence at each word boundary.
     labels, links = [0], []
