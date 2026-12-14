@@ -1,4 +1,4 @@
-﻿"""Local-only experimental lexicons. External inputs and attribution in docs/E07.md."""
+"""Local-only experimental lexicons. External inputs and attribution in docs/E07.md."""
 from collections import Counter
 import gzip
 from pathlib import Path

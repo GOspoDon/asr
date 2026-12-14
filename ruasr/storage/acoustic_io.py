@@ -33,6 +33,7 @@ def _validate(arrays, phones):
         raise ValueError("invalid GMM parameters")
     bank = HMMBank(get("hmm_pdf_ids", np.int32, 2), get("hmm_transition_ids", np.int32, 1),
                    get("transition_matrices", np.float32, 3))
+    bank.check_reachable()
     ctx = get("hmm_contexts", np.int32, 2)
     if (bank.pdf_ids.max() >= len(w) or ctx.shape != (len(bank.pdf_ids), 3)
             or ctx.min() < -1 or ctx.max() >= len(phones) or ctx[:, 1].min() < 0

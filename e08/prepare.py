@@ -1,4 +1,4 @@
-﻿"""Build matched E08 labels using train only. No acoustic training."""
+"""Build matched E08 labels using train only. No acoustic training."""
 import argparse
 from collections import Counter
 import hashlib

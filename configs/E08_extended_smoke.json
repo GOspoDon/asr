@@ -1,5 +1,6 @@
 {
   "data": "data/smoke",
+  "contextual_reference": true,
   "dev": "data/dev_small",
   "manifest": "data/golos_manifest.json",
   "feature_store": "features/smoke",

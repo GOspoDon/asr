@@ -35,9 +35,9 @@ def check(split, manifest):
     return rows
 
 
-def verify_alignment(run, model, rows, feats, lex):
+def verify_alignment(run, model, rows, feats, lex, trust_cache=False):
     """Check all exported states against frozen pronunciations and training frames."""
-    refs = FeatureStore(feats, source_key(rows)).refs
+    refs = FeatureStore.for_rows(feats, rows, trust_cache=trust_cache).refs
     dictionary = Lexicon.load(lex)
     count = len(rows)
     acoustic = load_acoustic(model)[0]
@@ -76,6 +76,7 @@ def verify_alignment(run, model, rows, feats, lex):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("experiment")
+    parser.add_argument("--trust-cache", action="store_true")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--start", choices=STAGES, default="check")
     parser.add_argument("--end", choices=STAGES, default="evaluate")
@@ -118,6 +119,8 @@ def main():
         "evaluate": ["evaluate", "--data", dev, "--model", model, "--metrics", run / "metrics.json",
                      "--out", run / "hypotheses.tsv", "--show", 1, "--jobs", 1 if args.experiment == "E00" else cfg["jobs"]],
     }
+    if args.trust_cache:
+        commands["features"].append("--trust-cache")
     for stage in STAGES[first:last + 1]:
         t = check_start if stage == "check" else time.monotonic()
         print(f"[{args.experiment}] {stage}", flush=True)
@@ -127,11 +130,13 @@ def main():
                        "--seed", cfg["seed"], "--algorithm", cfg["algorithm"],
                        "--mixtures", ",".join(map(str, stage_cfg["mixtures"])),
                        "--iters", ",".join(map(str, stage_cfg["iterations"]))]
+            if args.trust_cache:
+                command.append("--trust-cache")
             if (run / "config.json").exists():
                 command.append("--resume")
             cli(list(map(str, command)))
             if stage == "align":
-                verify_alignment(run, model, load_data_dir(train, need_text=True), feats, lex)
+                verify_alignment(run, model, load_data_dir(train, need_text=True), feats, lex, args.trust_cache)
         elif stage in commands:
             if stage == "evaluate":
                 cli(["recognize", "--model", str(model), dev_rows[0].wav])

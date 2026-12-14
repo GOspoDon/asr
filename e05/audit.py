@@ -1,4 +1,4 @@
-﻿"""Audit original text, train lexicon and packaged pronunciations read-only."""
+"""Audit original text, train lexicon and packaged pronunciations read-only."""
 from collections import Counter, defaultdict
 from pathlib import Path
 from ruasr.data.kaldi import read_kv

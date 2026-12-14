@@ -1,4 +1,4 @@
-﻿"""Within-model pronunciation probes on fixed words and identical frames."""
+"""Within-model pronunciation probes on fixed words and identical frames."""
 from collections import defaultdict
 import hashlib
 from statistics import median

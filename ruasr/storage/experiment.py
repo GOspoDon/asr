@@ -3,6 +3,7 @@ import hashlib
 from functools import lru_cache
 import json
 import os
+import warnings
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -32,10 +33,28 @@ def feature_hash(path):
     return _feature_hash(path.resolve(), stat.st_size, stat.st_mtime_ns, stat.st_ino)
 
 
-def identity(data, feats, lexicon, source, phones, yo):
+def shard_hashes(feats, trust_cache=False):
     files = sorted(Path(feats).glob("shard_*.npy"))
+    shards = load_json(Path(feats)/"manifest.json").get("shards")
+    if shards is not None and len(shards)!=len(files):
+        raise ValueError("incomplete shard inventory")
+    hashes = []
+    for i,p in enumerate(files):
+        stat = p.stat()
+        if trust_cache and shards and shards[i][:2]==[stat.st_size,stat.st_mtime_ns]:
+            value = shards[i][2]
+        else:
+            value = feature_hash(p)
+            if shards and value!=shards[i][2]:
+                raise ValueError(f"changed feature contents: {p}")
+        hashes.append(value)
+    return hashes
+
+
+def identity(data, feats, lexicon, source, phones, yo, *, trust_cache=False):
+    hashes = shard_hashes(feats, trust_cache)
     return dict(audio=source, text=checksum(Path(data) / "text"), lexicon=checksum(lexicon),
-                features=[checksum(Path(feats) / "manifest.json"), *map(feature_hash, files)],
+                features=[checksum(Path(feats) / "manifest.json"), *hashes],
                 phones=digest(phones), yo_to_ye=yo)
 
 
@@ -51,6 +70,24 @@ def peak_rss():
         return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
 
 
+def _identity(meta):
+    # v2 already published hashes included the original environment.
+    if meta["version"] == 2:
+        return digest(meta)
+    return digest({k:v for k,v in meta.items() if k not in ("numpy","blas_threads")})
+
+
+def _difference(a,b):
+    if isinstance(a,dict) and isinstance(b,dict):
+        for k in sorted(a.keys() | b.keys()):
+            if k not in a or k not in b:
+                return k
+            if a[k]!=b[k]:
+                sub = _difference(a[k],b[k])
+                return k+"."+sub if sub else k
+    return ""
+
+
 class Experiment:
     def __init__(self, path, train_cfg, cfg, prior, source, resume=False):
         self.root = Path(path)
@@ -58,7 +95,7 @@ class Experiment:
         self.cfg, self.prior, self.training = cfg, prior, train_cfg
         self.step, self.records = -1, []
         self.dir = self.root / "checkpoints"
-        self.meta = dict(version=2, training=to_dict(train_cfg), frontend=frontend(cfg, prior),
+        self.meta = dict(version=3, training=to_dict(train_cfg), frontend=frontend(cfg, prior),
                          source=source, rng_state=None, numpy=np.__version__,
                          blas_threads=os.getenv("OPENBLAS_NUM_THREADS"))
         config = self.root / "config.json"
@@ -66,11 +103,18 @@ class Experiment:
         for stage, (mix, count) in enumerate(zip(train_cfg.mixtures, train_cfg.iters), 1):
             schedule.extend((stage, i, mix) for i in range(1, count + 1))
         if resume:
-            if load_json(config) != self.meta:
-                raise ValueError("resume rejected: incompatible inputs, frontend or training settings")
+            saved = load_json(config)
+            if saved.get("version")==2:
+                self.meta["version"] = 2
+            for key in ("numpy","blas_threads"):
+                if saved.get(key)!=self.meta[key]:
+                    warnings.warn(f"resume environment changed: {key} {saved.get(key)!r} -> {self.meta[key]!r}")
+                    self.meta[key] = saved.get(key)
+            if saved != self.meta:
+                raise ValueError("resume rejected: changed " + _difference(saved,self.meta))
             for path in sorted(self.dir.glob("[0-9]" * 5)):
                 state = load_json(path / "state.json")
-                if state["identity"] != digest(self.meta) or state["step"] != self.step + 1:
+                if state["identity"] != _identity(self.meta) or state["step"] != self.step + 1:
                     raise ValueError("inconsistent checkpoint chain")
                 pos = (state["stage"], state["iteration"], state["mixtures"])
                 if (state["step"] >= len(schedule) or schedule[state["step"]] != pos
@@ -78,7 +122,8 @@ class Experiment:
                     raise ValueError("invalid checkpoint position")
                 self.records.append(state)
                 self.step += 1
-            self._journal()
+            if self.meta["version"]==2 and self.step < len(schedule)-1 and train_cfg.algorithm=="baum-welch":
+                warnings.warn("resuming pre-E10 BW: remaining updates use smoothed transition counts")
         else:
             reserved = {"preparation"} if isinstance(source, dict) and "tree" in source else set()
             if any(p.name not in reserved for p in self.root.iterdir()):
@@ -103,7 +148,12 @@ class Experiment:
                 if not np.array_equal(z[name].astype("f4"), param):
                     raise ValueError("checkpoint model and exact state disagree")
             model.means, model.vars, model.weights = z["means"], z["variances"], z["weights"]
-            model.trans_self = z["loops"]
+            loops = z["loops"]
+            if loops.shape!=model.trans_self.shape or not np.allclose(loops,model.trans_self,rtol=0,atol=1e-7):
+                raise ValueError("checkpoint transition mismatch")
+            model.trans_self = loops
+            model.bank.check_reachable()
+        self._journal()
         return model, self.step
 
     def _journal(self):
@@ -117,7 +167,7 @@ class Experiment:
         score = stats.score / stats.frames if stage else None
         loops = model.trans_self
         record = dict(step=step, stage=stage, iteration=iteration, mixtures=model.n_mix,
-                      identity=digest(self.meta), seed=self.training.seed, rng_state=None,
+                      identity=_identity(self.meta), seed=self.training.seed, rng_state=None,
                       frames=stats.frames, utterances=stats.utts, failed=stats.failed,
                       score_per_frame=score, seconds=elapsed, peak_parent_bytes=peak_rss(),
                       occupancy=stats.occ.sum(1).tolist(),
@@ -139,7 +189,7 @@ class Experiment:
         if self.step != -1 or model.n_mix != 1:
             raise ValueError("only a fresh tied model can be initialized")
         self._publish(model, dict(step=0, stage=0, iteration=0, mixtures=1,
-                                  identity=digest(self.meta), initializer="pooled",
+                                  identity=_identity(self.meta), initializer="pooled",
                                   seed=self.training.seed, rng_state=None))
 
     def _publish(self, model, record):

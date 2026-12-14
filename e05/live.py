@@ -1,4 +1,4 @@
-﻿"""Tap the exact post-endpoint, resampled float32 stream. Replay after capture."""
+"""Tap the exact post-endpoint, resampled float32 stream. Replay after capture."""
 from pathlib import Path
 import math
 import numpy as np

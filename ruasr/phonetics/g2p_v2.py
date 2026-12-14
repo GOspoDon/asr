@@ -1,4 +1,4 @@
-﻿"""Opt-in Russian pronunciation candidates. No change to orthographic keys."""
+"""Opt-in Russian pronunciation candidates. No change to orthographic keys."""
 from .g2p import g2p_word, VOWELS
 
 EXTRA = ["ax","ix"] + [p+"1" for p in VOWELS]

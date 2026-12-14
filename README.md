@@ -39,6 +39,12 @@ pip install -r requirements.txt     # numpy; scipy (желательно); sound
 # Linux, микрофон:  sudo apt install libportaudio2
 ```
 
+## E10. [Стабилизация и проверка диктовки](docs/E10.md)
+
+Для самостоятельной записи запустите `python -m e10.general --list`, затем `python -m e10.general --speaker s01`. Говорите после READY. Проверьте результат через `python -m e10.general --check`. Личные записи остаются в игнорируемом Git каталоге `data/dev_general`. Перед подбором словаря и обучением собственной LM используйте `python -m e10.filter_lm --text train.txt --out clean.txt` и проверьте состав источников.
+
+В `evaluate` скорость всего запуска показывает `wall_rtf`. Поле `rtf` сохраняет старое значение `processing_rtf`. Для продолжения обучения используйте `--resume`. Только для заведомо неизменных данных после восстановления доступен `--trust-cache`. Сглаживание Baum–Welch действует со следующего обновления параметров.
+
 ## Реальная речь Golos, этап 2
 
 Из корня проекта в активированном окружении Python 3.11+ выполните следующие команды. В Windows с локальным окружением можно заменить python на `.venv\Scripts\python.exe`.

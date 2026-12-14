@@ -1,4 +1,4 @@
-﻿"""Configuration shared by mono and within-word tied training."""
+"""Configuration shared by mono and within-word tied training."""
 import json
 import os
 from pathlib import Path

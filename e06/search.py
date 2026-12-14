@@ -1,4 +1,4 @@
-﻿"""Paired CPU decoder experiments on deterministic disjoint subsets of dev."""
+"""Paired CPU decoder experiments on deterministic disjoint subsets of dev."""
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace

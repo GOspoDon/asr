@@ -1,4 +1,4 @@
-﻿"""Aggregate only, without exporting any personal speech or references."""
+"""Aggregate only, without exporting any personal speech or references."""
 import json
 from statistics import median
 from .lexicon import ROOT

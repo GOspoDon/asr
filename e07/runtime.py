@@ -1,4 +1,4 @@
-﻿"""Run each mode in a fresh process. Times exclude interpreter startup."""
+"""Run each mode in a fresh process. Times exclude interpreter startup."""
 import ctypes
 import os
 import random

@@ -1,4 +1,4 @@
-﻿"""Viterbi over mono or observed within-word triphones; no word vocabulary."""
+"""Viterbi over mono or observed within-word triphones; no word vocabulary."""
 import math
 import numpy as np
 from ruasr.audio.io import load_audio

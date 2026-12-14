@@ -1,4 +1,4 @@
-﻿"""Paired fixed-text Viterbi. Change one word type at a time."""
+"""Paired fixed-text Viterbi. Change one word type at a time."""
 from collections import defaultdict
 from dataclasses import replace
 import json

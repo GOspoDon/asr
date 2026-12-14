@@ -1,4 +1,4 @@
-﻿"""Exact history-conditioned maxima over reachable lexical completions."""
+"""Exact history-conditioned maxima over reachable lexical completions."""
 from bisect import bisect_left
 from collections import defaultdict
 from functools import lru_cache

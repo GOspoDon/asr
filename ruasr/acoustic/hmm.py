@@ -31,6 +31,13 @@ class HMMBank:
                 or not np.allclose(a[:, :-1].sum(-1), 1, atol=1e-7 if a.dtype == np.float32 else 1e-10, rtol=0)):
             raise ValueError("invalid transition probabilities")
 
+    def check_reachable(self):
+        # The only route to exit uses every forward arc.
+        bad = np.argwhere(np.diagonal(self.transitions, offset=1, axis1=1, axis2=2) <= 0)
+        if len(bad):
+            matrix, state = bad[0]
+            raise ValueError(f"unreachable HMM exit: matrix {matrix}, state {state}")
+
     @classmethod
     def monophone(cls, trans_self, states=3):
         loops = np.asarray(trans_self, dtype=float).reshape(-1, states)

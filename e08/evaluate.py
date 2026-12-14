@@ -1,4 +1,4 @@
-﻿"""Evaluate already packed smoke models. Never invokes training."""
+"""Evaluate already packed smoke models. Never invokes training."""
 from pathlib import Path
 from ruasr.cli.main import main
 from ruasr.phonetics.g2p import Lexicon

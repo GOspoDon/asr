@@ -1,4 +1,4 @@
-﻿"""Prepare Golos Opus without per-record extraction."""
+"""Prepare Golos Opus without per-record extraction."""
 import argparse
 from collections import Counter, defaultdict
 from functools import lru_cache

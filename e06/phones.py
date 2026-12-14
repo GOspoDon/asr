@@ -1,4 +1,4 @@
-﻿"""Independent E05 phone recognition, with optional common observed tri graph."""
+"""Independent E05 phone recognition, with optional common observed tri graph."""
 from copy import copy
 from collections import Counter
 from time import perf_counter

@@ -23,7 +23,7 @@ from ruasr.phonetics.g2p import Lexicon, normalize_text
 from ruasr.phonetics.questions import questions
 from ruasr.storage.acoustic_io import load_acoustic
 from ruasr.storage.experiment import Experiment, checksum, identity, peak_rss
-from ruasr.storage.feature_store import FeatureStore, source_key
+from ruasr.storage.feature_store import FeatureStore
 from ruasr.storage.manifest import frontend
 from ruasr.storage.triphone import (alignment_index, atomic_json, load_moments, load_tied,
                                       save_moments, save_tied)
@@ -32,16 +32,16 @@ from ruasr.training.trainer import train_acoustic, frame_alignments
 STAGES = "check expand stats tree init em align save pack evaluate".split()
 
 
-def inputs(base, model_dir, data, feats, training_lexicon=None):
+def inputs(base, model_dir, data, feats, training_lexicon=None, trust_cache=False):
     meta = load_json(base / "config.json")
     mono, cfg, prior, _ = load_acoustic(model_dir)
     last = base / "checkpoints" / f"{sum(meta['training']['iters']):05d}"
     acoustic = checksum(model_dir / "acoustic.npz")
     rows = load_data_dir(data, need_text=True)
-    source = source_key(rows)
-    store = FeatureStore(feats, source, cfg)
+    store = FeatureStore.for_rows(feats, rows, cfg, trust_cache)
+    source = store.source
     lex = training_lexicon or model_dir / "lexicon.txt"
-    ident = identity(data, feats, lex, source, mono.phones, False)
+    ident = identity(data, feats, lex, source, mono.phones, False, trust_cache=trust_cache)
     n = len(mono.phones)
     if (ident != meta["source"] or frontend(cfg, prior) != meta["frontend"]
             or not np.array_equal(prior, store.prior) or len(store.refs) != len(rows)
@@ -105,6 +105,7 @@ def evaluate(cfg, out, root, jobs):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("experiment")
+    parser.add_argument("--trust-cache", action="store_true")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--jobs", type=int)
     parser.add_argument("--start", choices=STAGES, default="check",
@@ -163,7 +164,7 @@ def main():
 
     rows, store, paths, mono, lex, ident, pause = inputs(
         source, Path(recipe_cfg["mono"]["model"]), Path(recipe_cfg["data"]),
-        Path(recipe_cfg["feature_store"]), Path(recipe_cfg["training_lexicon"]))
+        Path(recipe_cfg["feature_store"]), Path(recipe_cfg["training_lexicon"]), args.trust_cache)
     if done("check"):
         return
     contexts, records, sil = expand(rows, store, paths, mono, lex)
@@ -252,7 +253,9 @@ def main():
     report = diagnostics(model, obj, stats, fallback, run.records)
     report.update(frames=frames, aligned=len(rows), alignment_sha256=final_hash,
                   dev=compare(load_data_dir(recipe_cfg["dev"], need_text=True),
-                              mono, loaded, lookup, cfg, prior, pause, args.jobs))
+                              mono, loaded, lookup, cfg, prior, pause, args.jobs,
+                              lexicon=Lexicon.load(recipe_cfg["training_lexicon"]),
+                              contextual=recipe_cfg.get("contextual_reference",False)))
     if report["dev"]["failed"] or any(r["failed"] for r in run.records[1:]):
         raise ValueError("unreachable training or development paths")
     done("save")

@@ -62,7 +62,7 @@ def sentences(texts, datas, yo_to_ye=False):
 def cmd_features(a):
     from ruasr.data.corpus import extract_features
     utts = load_data_dir(a.data)
-    extract_features(utts, a.out, FeatureConfig(), a.jobs, log, a.shard_mib)
+    extract_features(utts, a.out, FeatureConfig(), a.jobs, log, a.shard_mib, a.trust_cache)
 
 
 def cmd_lexicon(a):
@@ -97,13 +97,13 @@ def cmd_lm(a):
 
 
 def cmd_train(a):
-    from ruasr.storage.feature_store import FeatureStore, source_key
+    from ruasr.storage.feature_store import FeatureStore
     from ruasr.storage.acoustic_io import save_acoustic
     from ruasr.training.trainer import train_acoustic, frame_alignments
     from ruasr.storage.experiment import Experiment, identity
     utts = load_data_dir(a.data)
-    source = source_key(utts)
-    store = FeatureStore(a.feats, source)
+    store = FeatureStore.for_rows(a.feats,utts,trust_cache=a.trust_cache)
+    source = store.source
     utts = [u for u in utts if u.text]
     feat_cfg, prior, feats = store.cfg, store.prior, store.refs
     lex = Lexicon.load(a.lexicon)
@@ -143,7 +143,7 @@ def cmd_train(a):
         raise ValueError("resume and phases require --experiment")
     run = None
     if a.experiment:
-        inputs = identity(a.data, a.feats, a.lexicon, source, phones, a.yo_to_ye)
+        inputs = identity(a.data, a.feats, a.lexicon, source, phones, a.yo_to_ye, trust_cache=a.trust_cache)
         run = Experiment(a.experiment, tcfg, feat_cfg, prior, inputs, a.resume)
     restored = run.restore() if run else None
     if a.phase == "flat" and restored:
@@ -190,6 +190,10 @@ def _load(a):
         v = getattr(a, name, None)
         if v is not None:
             setattr(cfg, name, v)
+    if cfg.max_active < 0:
+        raise ValueError("max-active must be nonnegative")
+    if cfg.max_active == 0 and not getattr(a, "allow_unbounded", False):
+        raise ValueError("Unlimited search requires --allow-unbounded")
     return model, cfg
 
 
@@ -313,8 +317,9 @@ def _evaluate_rows(model, cfg, a, utts):
 
 
 def cmd_evaluate(a):
-    model, cfg = _load(a)
     start = time.monotonic()
+    model, cfg = _load(a)
+    load_s = time.monotonic()-start
     utts = load_data_dir(a.data, need_text=True)
     if a.limit:
         utts = utts[:a.limit]
@@ -337,18 +342,21 @@ def cmd_evaluate(a):
             print(f"REF: {ref}\nHYP: {res.text}\n")
     if out:
         out.close()
+    wall = time.monotonic()-start
+    wall_rtf = wall/max(tot_a,1e-9)
     if a.metrics:
         from ruasr.config import save_json
         words = [w for ref in refs for w in ref.split()]
         missing = sum(w not in model.lexicon for w in words)
         save_json(a.metrics, dict(search=stats, decoder=to_dict(cfg), utterances=len(refs), cer=cer(refs, hyps), wer=wer(refs, hyps),
-                                  jobs=a.jobs, wall_s=time.monotonic() - start,
+                                  jobs=a.jobs, wall_s=wall, wall_rtf=wall_rtf, parent_load_s=load_s,
+                                  processing_rtf=tot_p/max(tot_a,1e-9),
                                   audio_s=tot_a, processing_s=tot_p, oov=missing / max(len(words), 1),
                                   words=len(words), unknown=missing,
                                   rtf=tot_p / max(tot_a, 1e-9)))
     print(f"Записей: {len(refs)}   аудио: {tot_a:.1f} с")
     print(f"CER = {100 * cer(refs, hyps):.2f}%    WER = {100 * wer(refs, hyps):.2f}%    "
-          f"RTF = {tot_p / max(tot_a, 1e-9):.3f}  ({'быстрее' if tot_p < tot_a else 'МЕДЛЕННЕЕ'} реального времени)")
+          f"processing RTF = {tot_p/max(tot_a,1e-9):.3f}  wall RTF = {wall_rtf:.3f} (jobs={a.jobs})")
 
 
 def _init_tune(path, grid):
@@ -388,6 +396,10 @@ def cmd_tune(a):
     model = ASRModel.load(a.model)
     utts = load_data_dir(a.data, need_text=True)[:a.limit or None]
     refs = [" ".join(normalize_text(u.text, a.yo_to_ye)) for u in utts]
+    if getattr(a,"decoder",None):
+        model.decoder_cfg = model.decoder_cfg.preset(a.decoder)
+    if model.decoder_cfg.max_active <= 0:
+        raise ValueError("tune requires bounded search")
     beams = parse_list(a.beam) if a.beam else [model.decoder_cfg.beam]
     grid = [replace(model.decoder_cfg, beam=b, lm_scale=l, word_penalty=w)
             for b, l, w in product(beams, parse_list(a.lm_scale), parse_list(a.word_penalty))]
@@ -421,7 +433,9 @@ def _decoder_args(p):
     p.add_argument("--lm-scale", dest="lm_scale", type=float)
     p.add_argument("--word-penalty", dest="word_penalty", type=float)
     p.add_argument("--sil-prob", dest="sil_prob", type=float)
-    for name in ("max-active", "max-histories", "max-word-ends"):
+    p.add_argument("--max-active", type=int, help="active token limit, e06 default 192")
+    p.add_argument("--allow-unbounded", action="store_true", help="permit unsafe --max-active 0 for tiny graphs")
+    for name in ("max-histories", "max-word-ends"):
         p.add_argument("--"+name, type=int, help="0 disables the limit")
 
 
@@ -440,6 +454,7 @@ def main(argv=None):
     p.add_argument("--out", required=True, help="папка признаков")
     p.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     p.add_argument("--shard-mib", type=float, default=256)
+    p.add_argument("--trust-cache",action="store_true")
     p.set_defaults(fn=cmd_features)
 
     p = sub.add_parser("lexicon", help="словарь произношений (G2P)")
@@ -472,6 +487,7 @@ def main(argv=None):
     p.add_argument("--resume", action="store_true")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--phase", choices=["all", "flat", "em", "align"], default="all")
+    p.add_argument("--trust-cache",action="store_true")
     p.set_defaults(fn=cmd_train)
 
     p = sub.add_parser("pack", help="добавить в папку модели ЯМ и словарь")
@@ -521,6 +537,7 @@ def main(argv=None):
     p.add_argument("--model", required=True)
     p.add_argument("--data", required=True)
     p.add_argument("--beam")
+    p.add_argument("--decoder",choices=("legacy","e06"))
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--lm-scale", dest="lm_scale", default="4,7,10,14,20")
     p.add_argument("--word-penalty", dest="word_penalty", default="-20,-10,0,10,20")

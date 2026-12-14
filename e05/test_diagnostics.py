@@ -1,4 +1,4 @@
-﻿import math
+import math
 import unittest
 from itertools import product, combinations
 from types import SimpleNamespace

@@ -1,4 +1,4 @@
-﻿import math
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace

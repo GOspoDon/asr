@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory

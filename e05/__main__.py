@@ -1,4 +1,4 @@
-﻿"""Run from the repository root with python -m e05."""
+"""Run from the repository root with python -m e05."""
 import argparse
 from dataclasses import replace
 from .common import MODELS, OUT, dump, emissions, model

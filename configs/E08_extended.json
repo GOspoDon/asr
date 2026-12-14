@@ -1,5 +1,6 @@
 {
   "data": "data/train",
+  "contextual_reference": true,
   "dev": "data/dev",
   "manifest": "data/golos_manifest.json",
   "feature_store": "features/train",

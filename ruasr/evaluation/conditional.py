@@ -37,7 +37,26 @@ def _batch(args):
     return totals, frames, failed
 
 
-def compare(rows, mono, tri, tree, cfg, prior, pause, jobs):
+def reference(words, lexicon=None, contextual=False):
+    """Resolve without audio. OOV uses the legacy spelling rule for both arms."""
+    from ruasr.phonetics.g2p_v2 import context
+    result = []
+    for i,w in enumerate(words):
+        if lexicon is None or w not in lexicon:
+            p = g2p_word(w)
+        else:
+            choices = lexicon.prons[w]
+            v = context(words,i) if contextual else None
+            if v is None or v >= len(choices):
+                v = max(range(len(choices)), key=lambda j: lexicon.log_weight(w,j))
+            p = choices[v]
+        if not p:
+            raise ValueError(f"unpronounceable reference word {w!r}")
+        result.append(p)
+    return result
+
+
+def compare(rows, mono, tri, tree, cfg, prior, pause, jobs, *, lexicon=None, contextual=False):
     if mono.phones != tri.phones or mono.dim != tri.dim:
         raise ValueError("incompatible acoustic models")
     phones = mono.phone_to_id
@@ -45,7 +64,8 @@ def compare(rows, mono, tri, tree, cfg, prior, pause, jobs):
     contexts = {silence}
     examples = []
     for u in rows:
-        words = [[phones[p] for p in g2p_word(w)] for w in normalize_text(u.text)]
+        words = [[phones[p] for p in seq] for seq in
+                 reference(normalize_text(u.text),lexicon,contextual)]
         expanded = expand_words(words, mono.sil_id)
         contexts.update(c for word in expanded for c in word)
         examples.append((u.id, u.wav, words, expanded))

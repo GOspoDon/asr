@@ -1,4 +1,4 @@
-﻿"""Token-weighted G2P review queues. Flags are candidates, not reference errors."""
+"""Token-weighted G2P review queues. Flags are candidates, not reference errors."""
 from collections import Counter, defaultdict
 from pathlib import Path
 from e05.common import dump

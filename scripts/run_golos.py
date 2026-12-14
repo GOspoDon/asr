@@ -1,4 +1,4 @@
-﻿"""One local, append-only log for both training processes."""
+"""One local, append-only log for both training processes."""
 import argparse
 import json
 import os

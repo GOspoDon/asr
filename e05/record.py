@@ -1,4 +1,4 @@
-﻿"""Interactive, unsegmented dev_mic recording. Accepted takes are immutable."""
+"""Interactive, unsegmented dev_mic recording. Accepted takes are immutable."""
 import argparse
 import json
 from pathlib import Path

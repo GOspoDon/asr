@@ -1,4 +1,4 @@
-﻿"""Paired dictionary and penalty experiments, using only dev data."""
+"""Paired dictionary and penalty experiments, using only dev data."""
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from hashlib import sha256

@@ -1,4 +1,4 @@
-﻿from dataclasses import replace, asdict
+from dataclasses import replace, asdict
 from collections import Counter
 import numpy as np
 from ruasr.audio.io import load_audio

@@ -1,4 +1,4 @@
-﻿"""Re-score saved hypotheses. No decoding or modification of model files."""
+"""Re-score saved hypotheses. No decoding or modification of model files."""
 from collections import Counter
 import json
 from pathlib import Path

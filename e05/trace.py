@@ -1,4 +1,4 @@
-﻿"""Attach backpointers to production arc costs without changing comparisons."""
+"""Attach backpointers to production arc costs without changing comparisons."""
 from copy import copy
 from itertools import groupby
 import numpy as np

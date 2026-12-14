@@ -119,10 +119,13 @@ def update_model(model: AcousticModel, st: Stats, cfg: TrainConfig, gvar: np.nda
     model.vars = np.where(has[..., None], var, model.vars)
     model.weights = np.where(has, w, model.weights)
     n = st.n_self + st.n_fwd
-    if cfg.algorithm == "baum-welch":
-        model.trans_self = np.divide(st.n_self, n, out=model.trans_self, where=n > 0)
-    else:
-        model.trans_self = np.where(n >= 1, np.clip((st.n_self + 0.5) / (n + 1.0), 0.05, 0.95), model.trans_self)
+    if not np.isfinite(n).all() or (st.n_self < 0).any() or (st.n_fwd < 0).any():
+        raise ValueError("invalid transition counts")
+    # Fractional BW counts can be smaller than one. Unseen rows retain the prior.
+    observed = n > 0 if cfg.algorithm == "baum-welch" else n >= 1
+    model.trans_self = np.where(observed, np.clip((st.n_self + .5)/(n + 1.), .05, .95),
+                                model.trans_self)
+    model.bank.check_reachable()
 
 
 def train_acoustic(items, phones, dim, cfg, frame_shift_s=0.01, log=print, on_iteration=None,

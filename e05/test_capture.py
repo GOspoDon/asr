@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import tempfile
 import unittest
 import numpy as np

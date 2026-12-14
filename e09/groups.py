@@ -1,4 +1,4 @@
-﻿"""Predefined diagnostics. No decoder configuration or lexicon tuning."""
+"""Predefined diagnostics. No decoder configuration or lexicon tuning."""
 from functools import lru_cache
 from ruasr.phonetics.g2p import Lexicon, VOWELS
 from ruasr.phonetics.g2p_v2 import HOM, SPECIAL, SPELL

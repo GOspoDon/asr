@@ -23,7 +23,7 @@ class Utt:
 def read_kv(path: str) -> Dict[str, str]:
     """«ключ значение...» по строке -> словарь (порядок сохраняется)."""
     out: Dict[str, str] = {}
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, "r", encoding="utf-8-sig") as f:
         for line in f:
             line = line.rstrip("\n")
             if not line.strip():
@@ -36,9 +36,10 @@ def read_kv(path: str) -> Dict[str, str]:
 
 
 def _resolve(base: str, p: str) -> str:
-    if os.path.isabs(p) or os.path.exists(p):
+    if os.path.isabs(p):
         return p
-    return os.path.join(base, p)
+    local = os.path.join(base, p)
+    return local if os.path.exists(local) or not os.path.exists(p) else p
 
 
 def load_data_dir(path: str, need_text: bool = False) -> List[Utt]:

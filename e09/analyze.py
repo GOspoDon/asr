@@ -1,4 +1,4 @@
-﻿"""Paired evaluation of the E08 models on Golos dev, no tuning."""
+"""Paired evaluation of the E08 models on Golos dev, no tuning."""
 from collections import Counter, defaultdict
 import json
 import numpy as np

@@ -40,14 +40,14 @@ def _extract(utts, jobs, cfg, prior):
                 yield from pool.map(_one, batch)
 
 
-def extract_features(utts, out_dir, cfg, jobs=1, log=print, shard_mib=256):
-    source = source_key(utts)
+def extract_features(utts, out_dir, cfg, jobs=1, log=print, shard_mib=256, trust_cache=False):
     if (Path(out_dir) / "manifest.json").exists():
-        store = FeatureStore(out_dir, source, cfg)
+        store = FeatureStore.for_rows(out_dir,utts,cfg,trust_cache)
         log("Using verified feature cache")
     else:
         prior = estimate_cmn_prior([u.wav for u in utts], cfg)
         rows = _extract(utts, jobs, cfg, prior)
-        store = write_store(out_dir, rows, cfg, prior, source, shard_mib)
+        store = write_store(out_dir, rows, cfg, prior, source_key(utts), shard_mib,
+                            layout=source_key(utts,ignore_mtime=True))
     log(f"Features: {len(store.refs)} utterances, {sum(r.frames for r in store.refs.values())} frames")
     return store.prior

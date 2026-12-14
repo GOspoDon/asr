@@ -1,4 +1,4 @@
-﻿"""Text-only coverage probe. Supply proposed paragraphs, one per line."""
+"""Text-only coverage probe. Supply proposed paragraphs, one per line."""
 from argparse import ArgumentParser
 from collections import Counter
 from pathlib import Path

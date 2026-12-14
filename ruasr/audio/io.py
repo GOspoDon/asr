@@ -131,7 +131,10 @@ def load_audio(path: str, target_sr: int = 16000) -> np.ndarray:
         except RuntimeError:
             cmd = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(Path(path).resolve()),
                    "-ac", "1", "-ar", str(target_sr), "-f", "f32le", "pipe:1"]
-            return np.frombuffer(subprocess.check_output(cmd), dtype="<f4")
+            try:
+                return np.frombuffer(subprocess.check_output(cmd), dtype="<f4")
+            except FileNotFoundError as exc:
+                raise RuntimeError(f"Cannot decode {path}: install FFmpeg on PATH or soundfile with Opus support") from exc
     else:
         x, sr = read_wav(str(path))
     return resample(x, sr, target_sr)

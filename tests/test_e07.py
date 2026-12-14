@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 from ruasr.config import DecoderConfig, from_dict, to_dict

@@ -1,4 +1,4 @@
-﻿"""Transparent lexical markers, not inferred intent classes. Train/dev only."""
+"""Transparent lexical markers, not inferred intent classes. Train/dev only."""
 from collections import Counter
 from itertools import zip_longest
 from pathlib import Path

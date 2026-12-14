@@ -1,3 +1,4 @@
-numpy>=1.22          # обязательно
+numpy>=1.25          # обязательно
+soundfile>=0.12      # запись и проверка dev_general
 scipy>=1.8           # желательно: ресемплинг аудио
 sounddevice>=0.4.6   # нужно только для микрофона (python -m ruasr live)

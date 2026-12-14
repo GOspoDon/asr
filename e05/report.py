@@ -1,4 +1,4 @@
-﻿"""Paired measurements. Reuse existing E05 JSON or decode selected WAVs once per model."""
+"""Paired measurements. Reuse existing E05 JSON or decode selected WAVs once per model."""
 import argparse
 from collections import Counter
 from dataclasses import replace, asdict

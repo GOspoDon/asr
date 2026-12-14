@@ -1,4 +1,4 @@
-﻿"""Fixed E07 split and penalties. No search over settings."""
+"""Fixed E07 split and penalties. No search over settings."""
 from dataclasses import replace
 from e05.common import MODELS, dump
 from e06.search import metrics

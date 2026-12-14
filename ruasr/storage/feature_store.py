@@ -13,7 +13,7 @@ VERSION = 1
 HEADER = "utt_id\tshard_id\toffset\tnum_frames"
 
 
-def source_key(utts):
+def source_key(utts, *, ignore_mtime=False):
     h = hashlib.sha256()
     from ruasr.audio.archive import location
     archives = {}
@@ -29,7 +29,7 @@ def source_key(utts):
             if offset + size > stat.st_size:
                 raise ValueError(u.wav)
             path = u.wav
-        h.update(digest([u.id, str(path), stat.st_size, stat.st_mtime_ns]).encode())
+        h.update(digest([u.id, str(path), stat.st_size, None if ignore_mtime else stat.st_mtime_ns]).encode())
     return h.hexdigest()
 
 
@@ -54,6 +54,26 @@ class FeatureRef:
 
 
 class FeatureStore:
+    @classmethod
+    def for_rows(cls,root,rows,cfg=None,trust_cache=False):
+        source = source_key(rows)
+        meta = load_json(Path(root)/"manifest.json")
+        if source != meta["source"] and trust_cache:
+            import warnings
+            if "layout" in meta and source_key(rows,ignore_mtime=True)!=meta["layout"]:
+                raise ValueError("changed audio paths or sizes")
+            warnings.warn("trust-cache: ignoring audio mtime" if "layout" in meta else
+                          "trust-cache: legacy store cannot verify audio paths or sizes")
+            source = meta["source"]
+        store = cls(root,source,cfg)
+        if len(rows)!=len(store.refs) or any(row.id not in store.refs for row in rows):
+            raise ValueError("feature store ID mismatch")
+        if "shards" in meta:
+            from .experiment import shard_hashes
+            shard_hashes(root, trust_cache)
+        store.source = source
+        return store
+
     def __init__(self, root, source=None, cfg=None):
         root = Path(root).resolve()
         manifest = load_json(root / "manifest.json")
@@ -65,7 +85,7 @@ class FeatureStore:
             raise ValueError("stale or incompatible feature store")
         self.refs = {}
         sizes = manifest["frames"]
-        if not sizes:
+        if not sizes or any(type(n) is not int or n<=0 for n in sizes):
             raise ValueError("empty store")
         paths = [shard(root, i) for i in range(len(sizes))]
         for i, size in enumerate(sizes):
@@ -73,6 +93,8 @@ class FeatureStore:
             if a.shape != (size, self.cfg.feat_dim) or a.dtype != np.float32 or not a.flags.c_contiguous:
                 raise ValueError("invalid shard")
             del a
+        if set(root.glob("shard_*.npy"))!=set(paths):
+            raise ValueError("unexpected shards")
         sid, offset = 0, 0
         checksum = hashlib.sha256()
         with (root / "index.tsv").open("rb") as f:
@@ -113,7 +135,7 @@ class FeatureStore:
             yield batch
 
 
-def write_store(root, rows, cfg, prior, source, shard_mib=256):
+def write_store(root, rows, cfg, prior, source, shard_mib=256, *, layout=None):
     root = Path(root).resolve()
     root.parent.mkdir(parents=True, exist_ok=True)
     limit = int(shard_mib * 2**20)
@@ -155,8 +177,14 @@ def write_store(root, rows, cfg, prior, source, shard_mib=256):
                 count += len(x)
             if pending:
                 flush()
-        save_json(stage / "manifest.json", dict(version=VERSION, source=source, frames=sizes,
-                  frontend_sha256=digest(data), index_sha256=checksum.hexdigest()))
+        from .experiment import feature_hash
+        files = [shard(stage,i) for i in range(len(sizes))]
+        manifest = dict(version=VERSION, source=source, frames=sizes,
+                        frontend_sha256=digest(data), index_sha256=checksum.hexdigest(),
+                        shards=[[p.stat().st_size,p.stat().st_mtime_ns,feature_hash(p)] for p in files])
+        if layout is not None:
+            manifest["layout"] = layout
+        save_json(stage / "manifest.json", manifest)
         FeatureStore(stage, source, cfg)
         if root.is_dir() and not any(root.iterdir()):
             root.rmdir()

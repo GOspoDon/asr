@@ -1,4 +1,4 @@
-﻿"""Screen equal-length Opus/WAV pairs using normalized waveform correlation."""
+"""Screen equal-length Opus/WAV pairs using normalized waveform correlation."""
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from io import BytesIO
