@@ -380,3 +380,41 @@ class Pipeline(unittest.TestCase):
             meta.write_text(json.dumps(data))
             with self.assertRaises(ValueError):
                 Model(result)
+
+
+    def test_context_pipeline(self):
+        from ruasr2.context import pdf_parents
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = fixture(root)
+            path = root / "train.json"
+            cfg["schedule"] = [{"objective": "ce", "epochs": 4, "lr": 0.01}]
+            path.write_text(json.dumps(cfg))
+            mono = train.train(path)
+            cfg.update(run="context", initial_model="full/model",
+                       context={"max_pdfs": 12, "min_frames": 2},
+                       phone_lm="bigram")
+            cfg["schedule"] = [
+                {"objective": "ce", "epochs": 2, "lr": 0.001, "freeze_bn": True},
+                {"objective": "lf_mmi", "epochs": 2, "lr": 0.001, "freeze_bn": True},
+            ]
+            path.write_text(json.dumps(cfg))
+            result = train.train(path)
+            tree = json.loads((result / "tree.json").read_text())
+            parents = pdf_parents(tree)
+            self.assertGreater(len(parents), len(tree["roots"]))
+            model = Model(result)
+            np.testing.assert_array_equal(model.pdf[1:], np.repeat(np.arange(len(parents)), 2))
+            x = train.audio(root / "0.wav")
+            scores = model.acoustic_scores(x)
+            self.assertEqual(scores.shape[1], len(parents))
+            self.assertTrue(np.isfinite(scores).all())
+            stream = Stream(model, False)
+            stream.accept(x)
+            expected = stream.flush()
+            for chunk in np.array_split(x, 37):
+                stream.accept(chunk)
+            self.assertEqual(stream.flush(), expected)
+            del stream, model
+            self.assertEqual(train.train(path, True), result)
