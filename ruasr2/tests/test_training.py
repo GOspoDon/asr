@@ -464,8 +464,17 @@ class Pipeline(unittest.TestCase):
             with patch.object(train, "fit_tree", split_tree):
                 expanded = train.train(path)
             model = Model(expanded)
-            self.assertGreater(model.manifest["pdfs"], len(parents) if len(parents) == len(tree["roots"]) else len(tree["roots"]))
+            self.assertGreater(model.manifest["pdfs"], len(tree["roots"]))
             self.assertEqual(model.acoustic_scores(x).shape[1], model.manifest["pdfs"])
+            from ruasr2.evaluate import alignment_stats
+            evaluate(model, root, root / "context_report.json", loop=True)
+            alignment_stats(model, root, root / "context_alignment.json")
+            report = json.loads((root / "context_report.json").read_text(encoding="utf8"))
+            self.assertEqual(len(report), 4)
+            self.assertTrue(all("loop" in row for row in report))
+            stats = json.loads((root / "context_alignment.json").read_text(encoding="utf8"))
+            self.assertFalse(stats["failed"])
+            self.assertEqual(len(stats["occupancy"]), model.manifest["pdfs"])
             del model
             cfg["run"] = "expanded_resume"
             path.write_text(json.dumps(cfg))
