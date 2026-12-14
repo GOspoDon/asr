@@ -47,13 +47,16 @@ def seal(directory, family, phones, extra=()):
 def validate(directory, full=False):
     p = Path(directory)
     m = json.loads((p / "manifest.json").read_text(encoding="utf8"))
-    if m["family"] not in ("chain-context", "monophone-tdnnf") or (
+    if m["family"] not in ("chain-context", "monophone-tdnnf", "context-tdnnf") or (
         m["version"],
         m["frontend"],
         m["subsampling"],
     ) != (1, FRONTEND, 3):
         raise ValueError("incompatible model version or frontend")
-    if not set(FILES).issubset(m["files"]):
+    required = set(FILES)
+    if m["family"] == "context-tdnnf":
+        required.update(("tree.json", "lexicon.txt", "lm.arpa"))
+    if not required.issubset(m["files"]):
         raise ValueError("incomplete bundle")
     for name, item in m["files"].items():
         if Path(name).name != name or (p / name).stat().st_size != item["size"]:
