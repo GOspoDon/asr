@@ -53,8 +53,8 @@ class Network:
                 raise ValueError("incompatible tensor " + key)
             dst[:] = arrays[key]
 
-    def forward(self, features, update=False):
-        """Training BatchNorm over the time axis of each utterance."""
+    def forward(self, features, update=False, frozen=False):
+        """Normalize over the utterance or use the exported population statistics."""
         pad = sum(self.spec["strides"])
         x = np.pad(features.astype(float) * 0.01, ((pad, pad), (0, 0)), mode="edge")
         h = apply_component("stem", x, self.components)
@@ -63,10 +63,13 @@ class Network:
             k = f"b{i}"
             low = apply_component(k, h, self.components)
             high = apply_component(k + "a", low, self.components)
-            mean, var = high.mean(0), high.var(0)
+            if frozen:
+                mean, var = self.stats[k + "n/mean"], self.stats[k + "n/var"]
+            else:
+                mean, var = high.mean(0), high.var(0)
             inv = (var + 1e-3) ** -0.5
             z = (high - mean) * inv
-            if update:
+            if update and not frozen:
                 for field, value in [("mean", mean), ("var", var)]:
                     a = self.stats[k + "n/" + field]
                     a += 0.1 * (value - a)
@@ -74,10 +77,10 @@ class Network:
             h = h + np.maximum(z, 0)
         cols = slice(pad, pad + len(features), 3)
         scores = apply_component("head", h[cols], self.components)
-        return scores, (x, tape, h, cols)
+        return scores, (x, tape, h, cols, frozen)
 
     def backward(self, cache, gradient):
-        x, tape, h, cols = cache
+        x, tape, h, cols, frozen = cache
         grad = {}
 
         def affine(name, inputs, dy):
@@ -89,7 +92,7 @@ class Network:
         dh[cols] = affine("head", h[cols], gradient)
         for k, stride, inputs, low, z, inv in reversed(tape):
             dz = dh * (z > 0)
-            dy = inv * (dz - dz.mean(0) - z * (dz * z).mean(0))
+            dy = inv * dz if frozen else inv * (dz - dz.mean(0) - z * (dz * z).mean(0))
             dl = affine(k + "a", low, dy)
             offsets = (-stride, 0, stride)
             splice = np.concatenate([clamp_offset(inputs, o) for o in offsets], axis=1)

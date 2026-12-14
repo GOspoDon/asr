@@ -2,10 +2,14 @@
 
 import json
 import time
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+
+from .g2p import g2p_word, normalize_text
+from .objective import phone_loop, transcript, viterbi
 
 
 def audio(path):
@@ -104,7 +108,7 @@ def summary(rows):
     )
 
 
-def evaluate(model, folder, out=None):
+def evaluate(model, folder, out=None, loop=False):
     from . import Stream
 
     path = Path(folder) / "phones"
@@ -117,6 +121,14 @@ def evaluate(model, folder, out=None):
         if unknown:
             raise ValueError(f"unknown reference phones: {sorted(unknown)}")
     stream = Stream(model, False, bool(refs))
+    vocab = set(model.words.values())
+    if loop:
+        if model.manifest["family"] != "monophone-tdnnf":
+            raise ValueError("phone loop requires a monophone model")
+        graph = phone_loop(model.manifest["pdfs"])
+        names = model.manifest["phones"][1:]
+    counts = np.zeros(4, int)
+    phone_count = loop_count = 0
     pe = pn = 0
     rows = []
     for key, ref, x in dataset(folder):
@@ -142,8 +154,96 @@ def evaluate(model, folder, out=None):
             pe += edits(truth, stream.last_phones)[0]
             pn += len(truth)
             rows[-1]["phones"] = stream.last_phones
+        rows[-1]["oov"] = sum(w not in vocab for w in ref.lower().split())
+        if loop and len(x) >= 400:
+            scores = model.acoustic_scores(x)
+            labels, starts = viterbi(scores, graph)
+            predicted = [names[i] for i in labels[starts] if i]
+            rows[-1]["loop"] = predicted
+            if not refs:
+                parts = [g2p_word(w) for w in normalize_text(ref)]
+                if not all(parts):
+                    continue
+                truth = [p for seq in parts for p in seq]
+            rows[-1]["phone_ref"] = truth
+            counts += edits(truth, predicted)
+            phone_count += len(truth)
+            loop_count += 1
     if pn:
         print("PER", round(100 * pe / pn, 2))
     if out:
         Path(out).write_text(json.dumps(rows, ensure_ascii=False), encoding="utf8")
     summary(rows)
+    known = [r for r in rows if not r["oov"]]
+    print(
+        "OOV",
+        sum(r["oov"] for r in rows),
+        "/",
+        sum(len(r["ref"].split()) for r in rows),
+    )
+    if known:
+        print("in-vocabulary", end=" ")
+        summary(known)
+    if phone_count:
+        print(
+            "loop",
+            "phones" if refs else "G2P proxy",
+            loop_count,
+            "PER",
+            round(100 * counts[0] / phone_count, 2),
+            "SDI",
+            *counts[1:],
+            "N",
+            phone_count,
+        )
+
+
+def alignment_stats(model, folder, out=None):
+    """Measure forced occupancy and unconstrained PDF winners separately."""
+    if model.manifest["family"] != "monophone-tdnnf":
+        raise ValueError("alignment requires a monophone model")
+    names = model.manifest["phones"][1:]
+    lex = defaultdict(list)
+    for line in (
+        (model.directory / "lexicon.txt").read_text(encoding="utf8").splitlines()
+    ):
+        word, *seq = line.split()
+        lex[word].append([names.index(p) for p in seq])
+    occupancy = np.zeros(len(names), int)
+    winners = np.zeros_like(occupancy)
+    durations = {p: Counter() for p in names}
+    failures = {}
+    for key, ref, x in dataset(folder):
+        words = normalize_text(ref)
+        if len(x) < 400 or not words or any(w not in lex for w in words):
+            failures[key] = "short, empty or OOV"
+            continue
+        scores = model.acoustic_scores(x)
+        try:
+            labels, starts = viterbi(scores, transcript(words, lex, len(names)))
+        except ValueError as exc:
+            failures[key] = str(exc)
+            continue
+        winners += np.bincount(scores.argmax(1), minlength=len(names))
+        occupancy += np.bincount(labels, minlength=len(names))
+        lengths = np.diff(np.r_[np.flatnonzero(starts), len(labels)])
+        for i, n in zip(labels[starts], lengths):
+            durations[names[i]][int(n)] += 1
+    result = {
+        "failed": failures,
+        "durations": durations,
+        "occupancy": dict(zip(names, occupancy.tolist())),
+        "winners": dict(zip(names, winners.tolist())),
+    }
+    if out:
+        Path(out).write_text(json.dumps(result, ensure_ascii=False), encoding="utf8")
+    print(
+        "frames",
+        occupancy.sum(),
+        "active PDFs",
+        np.count_nonzero(occupancy),
+        "winning PDFs",
+        np.count_nonzero(winners),
+        "errors",
+        len(failures),
+    )

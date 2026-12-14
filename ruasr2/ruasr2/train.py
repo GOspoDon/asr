@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,15 @@ from .evaluate import audio, corpus
 from .g2p import normalize_text
 from .graph import export, lexicon
 from .network import Network
-from .objective import bootstrap, cross_entropy, lf_mmi, phone_loop, transcript
+from .objective import (
+    anchored_labels,
+    bootstrap,
+    cross_entropy,
+    lf_mmi,
+    phone_loop,
+    transcript,
+    viterbi,
+)
 from .package import digest, validate
 from .runtime import MFCC
 
@@ -28,6 +37,7 @@ def update(net, gradients, state, step, lr, cfg):
             v += 0.001 * (g * g - v)
             g = (m / (1 - 0.9**step)) / (np.sqrt(v / (1 - 0.999**step)) + 1e-8)
         net.params[k] -= lr * g
+    return float(norm)
 
 
 def save(path, net, state, signature, step):
@@ -47,7 +57,23 @@ def train(config, resume=False):
     if not all(sentences):
         raise ValueError("empty training transcript")
     phones, lex = lexicon(sentences, base / cfg["lexicon"] if cfg["lexicon"] else None)
-    stages = [stage for stage in cfg["schedule"] for _ in range(stage["epochs"])]
+    for stage in cfg["schedule"]:
+        if stage["epochs"] < 1 or not isinstance(stage.get("freeze_bn", False), bool):
+            raise ValueError("invalid epoch count or freeze_bn")
+        if (
+            stage["objective"] != "ce"
+            and {"realign_from", "anchor_width"} & stage.keys()
+        ):
+            raise ValueError("alignment options require CE")
+        width = stage.get("anchor_width", 1.0)
+        first = stage.get("realign_from", 1)
+        if not (
+            0 < width < np.inf and type(first) is int and 1 <= first <= stage["epochs"]
+        ):
+            raise ValueError("invalid anchor_width or realign_from")
+    stages = [
+        (stage, i + 1) for stage in cfg["schedule"] for i in range(stage["epochs"])
+    ]
     batch = cfg["batch_size"]
     if (
         batch < 1
@@ -55,7 +81,9 @@ def train(config, resume=False):
         or cfg["clip_norm"] <= 0
         or cfg["optimizer"] not in ("sgd", "adam")
         or not stages
-        or any(s["objective"] not in ("ce", "lf_mmi") or s["lr"] <= 0 for s in stages)
+        or any(
+            s["objective"] not in ("ce", "lf_mmi") or s["lr"] <= 0 for s, _ in stages
+        )
     ):
         raise ValueError("invalid training configuration")
     decoder = cfg["decoder"]
@@ -69,6 +97,15 @@ def train(config, resume=False):
     if not resume and run.exists() and any(run.iterdir()):
         raise FileExistsError("nonempty run directory, choose a new run or --resume")
     net = Network(cfg["network"], len(phones), cfg["seed"])
+    print(
+        "utterances",
+        len(items),
+        "pdfs",
+        len(phones),
+        "parameters",
+        sum(x.size for x in net.params.values()),
+        flush=True,
+    )
     signature = hashlib.sha256(
         json.dumps([cfg, phones, lex, sentences], sort_keys=True).encode()
     )
@@ -110,11 +147,18 @@ def train(config, resume=False):
     front = MFCC()
     den = phone_loop(len(phones))
     batches = (len(items) + batch - 1) // batch
-    for epoch, stage in enumerate(stages):
+    log = run / "training.jsonl"
+    if resume and log.exists():
+        records = log.read_text().splitlines()
+        log.write_text("".join(line + "\n" for line in records[:step]))
+    for epoch, (stage, local_epoch) in enumerate(stages):
         if step >= (epoch + 1) * batches:
             continue
         order = np.random.default_rng(cfg["seed"] + epoch).permutation(len(items))
+        refine = local_epoch >= stage.get("realign_from", stage["epochs"] + 1)
         for b in range(step - epoch * batches, batches):
+            begin = time.perf_counter()
+            frames = 0
             ids = order[b * batch : (b + 1) * batch]
             grad = {k: np.zeros_like(v) for k, v in net.params.items()}
             loss = 0.0
@@ -123,19 +167,41 @@ def train(config, resume=False):
                 x = audio(path)
                 if len(x) < 400:
                     raise ValueError("short recording " + uid)
-                scores, tape = net.forward(front(x.astype("f")), update=True)
+                scores, tape = net.forward(
+                    front(x.astype("f")),
+                    update=True,
+                    frozen=stage.get("freeze_bn", False),
+                )
+                frames += len(scores)
                 words = sentences[i]
                 if stage["objective"] == "ce":
-                    value, dy = cross_entropy(
-                        scores, bootstrap(words, lex, len(scores))
-                    )
+                    if stage.get("anchor_width", 0) > 0:
+                        labels = anchored_labels(
+                            scores, x, words, lex, stage["anchor_width"], refine
+                        )
+                    elif refine:
+                        labels, _ = viterbi(scores, transcript(words, lex, len(phones)))
+                    else:
+                        labels = bootstrap(words, lex, len(scores))
+                    value, dy = cross_entropy(scores, labels)
                 else:
                     value, dy = lf_mmi(scores, transcript(words, lex, len(phones)), den)
                 loss += value / len(ids)
                 for k, v in net.backward(tape, dy).items():
                     grad[k] += v / len(ids)
             step += 1
-            update(net, grad, state, step, stage["lr"], cfg)
+            norm = update(net, grad, state, step, stage["lr"], cfg)
+            record = {
+                "epoch": epoch + 1,
+                "step": step,
+                "loss": loss,
+                "gradient": norm,
+                "frames": frames,
+                "count": len(ids),
+                "seconds": time.perf_counter() - begin,
+            }
+            with log.open("a") as f:
+                print(json.dumps(record), file=f)
             if step % cfg["checkpoint_batches"] == 0 or b + 1 == batches:
                 save(checkpoint, net, state, signature, step)
                 print(

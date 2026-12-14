@@ -65,6 +65,15 @@ def run():
         if cmd == "evaluate":
             p.add_argument("--data", required=True)
             p.add_argument("--out")
+            modes = p.add_mutually_exclusive_group()
+            modes.add_argument(
+                "--phone-loop",
+                action="store_true",
+                help="independent monophone decoding",
+            )
+            modes.add_argument(
+                "--align", action="store_true", help="forced alignment statistics only"
+            )
             continue
         p.add_argument("--rtf", action="store_true")
         p.add_argument(
@@ -102,7 +111,11 @@ def run():
         return
     model = Model(args.model)
     if args.cmd == "evaluate":
-        return evaluate(model, args.data, args.out)
+        if args.align:
+            from .evaluate import alignment_stats
+
+            return alignment_stats(model, args.data, args.out)
+        return evaluate(model, args.data, args.out, args.phone_loop)
     stream = Stream(model, args.endpoint)
     if args.cmd == "live":
         # Fault in graph pages and warm the JIT before starting PortAudio.

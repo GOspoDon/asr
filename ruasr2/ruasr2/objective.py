@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 import numpy as np
+from numba import njit
 from scipy.special import logsumexp
 
 
@@ -52,6 +53,70 @@ def transcript(words, lex, size):
         prev = ends + [len(labels)]
         labels.append(0)
     return hmm(labels, starts, prev, links, size)
+
+
+@njit(cache=True)
+def _best(emit, src, dst, weights, initial, final):
+    frames, states = emit.shape
+    back = np.full((frames, states), -1, np.int32)
+    cost = initial + emit[0]
+    for t in range(1, frames):
+        nxt = np.full(states, -np.inf)
+        for a in range(len(src)):
+            value = cost[src[a]] + weights[a]
+            j = dst[a]
+            if value > nxt[j]:
+                nxt[j] = value
+                back[t, j] = a
+        cost = nxt + emit[t]
+    cost += final
+    j = np.argmax(cost)
+    if not np.isfinite(cost[j]):
+        raise ValueError("no complete Viterbi alignment")
+    path = np.empty(frames, np.int32)
+    boundaries = np.ones(frames, np.bool_)
+    for t in range(frames - 1, -1, -1):
+        path[t] = j
+        if t:
+            a = back[t, j]
+            # hmm() puts the duration self-loops before all phone entries.
+            boundaries[t] = a >= states
+            j = src[a]
+    return path, boundaries
+
+
+def viterbi(scores, graph, prior=None):
+    g = graph
+    emit = scores[:, g.pdf]
+    if prior is not None:
+        emit += prior
+    path, starts = _best(emit, g.src, g.dst, g.weights, g.initial, g.final)
+    return g.pdf[path], starts
+
+
+def anchored_labels(scores, samples, words, lex, width, refine):
+    """Regularize progress in phone units, discounting quiet frames."""
+    graph = transcript(words, lex, scores.shape[1])
+    windows = np.lib.stride_tricks.sliding_window_view(samples, 400)[::480]
+    rms = np.sqrt(np.mean(windows.astype(float) ** 2, axis=1))
+    level = 20 * np.log10((rms + 1) / (np.percentile(rms, 95) + 1))
+    speech = np.clip((level + 38) / 18, 0, 1)
+    mass = 0.02 + speech
+    lengths = [len(lex[w][0]) for w in words]
+    progress = (mass.cumsum() - 0.5 * mass) * sum(lengths) / mass.sum()
+    centers = [0.0]
+    cursor = 0
+    for w, n in zip(words, lengths):
+        for pron in lex[w]:
+            centers.extend(cursor + (np.arange(len(pron)) + 0.5) * n / len(pron))
+        cursor += n
+        centers.append(cursor)
+    prior = -0.5 * ((progress[:, None] - centers) / width) ** 2
+    prior[:, graph.pdf == 0] += 4 - 8 * speech[:, None]
+    # Remove the utterance-wide class bias so a common vowel cannot occupy
+    # almost the whole utterance just by having the largest output bias.
+    evidence = scores - scores.mean(axis=0) if refine else np.zeros_like(scores)
+    return viterbi(evidence, graph, prior)[0]
 
 
 def forward_backward(scores, graph):

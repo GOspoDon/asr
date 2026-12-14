@@ -10,17 +10,59 @@ import soundfile as sf
 from ruasr2.evaluate import evaluate
 from ruasr2.network import Network
 from ruasr2.objective import (
+    anchored_labels,
     cross_entropy,
     forward_backward,
     lf_mmi,
     phone_loop,
     transcript,
+    viterbi,
 )
 
 from ruasr2 import Model, Stream, train
 
 
 class Math(unittest.TestCase):
+    def test_alignment(self):
+        x = np.zeros(4800, dtype=np.int16)
+        x[1440:3360] = 1000
+        scores = np.zeros((10, 3))
+        lex = {"word": [[1, 2]]}
+        seed = anchored_labels(scores, x, ["word"], lex, 1.5, False)
+        self.assertEqual(list(seed[[0, -1]]), [0, 0])
+        self.assertEqual(set(seed), {0, 1, 2})
+        scores[3:6, 1] = 12
+        scores[6, 2] = 12
+        new = anchored_labels(scores, x, ["word"], lex, 1.5, True)
+        self.assertEqual(list(new[3:7]), [1, 1, 1, 2])
+        with self.assertRaises(ValueError):
+            viterbi(scores[:1], transcript(["word"], lex, 3))
+
+    def test_frozen_batchnorm(self):
+        rng = np.random.default_rng(42)
+        model = Network({"width": 6, "rank": 2, "strides": [1, 2]}, 3, 42)
+        x = rng.normal(size=(17, 40)) * 50
+        model.forward(x, update=True)
+        stats = {k: v.copy() for k, v in model.stats.items()}
+        num = transcript(["w"], {"w": [[1, 2]]}, 3)
+        den = phone_loop(3)
+        scores, tape = model.forward(x, update=True, frozen=True)
+        _, dy = lf_mmi(scores, num, den)
+        grad = model.backward(tape, dy)
+        for key, p in model.params.items():
+            saved = p.copy()
+            direction = rng.normal(size=p.shape)
+            p[:] = saved + 1e-6 * direction
+            plus = lf_mmi(model.forward(x, frozen=True)[0], num, den)[0]
+            p[:] = saved - 1e-6 * direction
+            minus = lf_mmi(model.forward(x, frozen=True)[0], num, den)[0]
+            p[:] = saved
+            self.assertAlmostEqual(
+                (plus - minus) / 2e-6, np.sum(direction * grad[key]), places=5
+            )
+        for k, v in stats.items():
+            np.testing.assert_array_equal(v, model.stats[k])
+
     def test_bigram_and_variants(self):
         from ruasr2.graph import bigram, lexicon
 
@@ -42,6 +84,7 @@ class Math(unittest.TestCase):
         den = phone_loop(3)
         for g in (num, den):
             total = 0.0
+            best = -1.0
             occ = np.zeros_like(scores)
             for i, j in itertools.product(range(len(g.src)), repeat=2):
                 if g.dst[i] != g.src[j]:
@@ -56,10 +99,14 @@ class Math(unittest.TestCase):
                     + scores[idx].sum()
                 )
                 total += value
+                if value > best:
+                    best = value
+                    labels = g.pdf[path]
                 occ[idx] += value
             z, post = forward_backward(scores, g)
             self.assertAlmostEqual(z, np.log(total))
             np.testing.assert_allclose(post, occ / total, atol=1e-12)
+            np.testing.assert_array_equal(viterbi(scores, g)[0], labels)
 
     def test_gradients(self):
         rng = np.random.default_rng(5)
@@ -134,6 +181,45 @@ def fixture(root):
 
 
 class Pipeline(unittest.TestCase):
+    def test_word_costs(self):
+        from ruasr2.graph import bigram, export
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            net = Network({"width": 4, "rank": 2, "strides": [1]}, 2, 42)
+            sentences = [["a"]]
+            _, p, _ = bigram(sentences, path / "test.arpa")
+            export(
+                path,
+                net,
+                ["sil", "a"],
+                {"a": [[1]]},
+                sentences,
+                {"lm_scale": 2.0, "beam": 10, "max_active": 100, "word_cost": 0.4},
+            )
+            m = Model(path)
+            costs = []
+
+            def visit(state, tids, words, cost):
+                if tids == [3, 4] and words == [1]:
+                    costs.append(cost + m.final[state])
+                for j in range(m.offsets[state], m.offsets[state + 1]):
+                    tid, w, _, dst = m.arcs[j]
+                    seq = tids + ([tid] if tid else [])
+                    if seq == [3, 4][: len(seq)]:
+                        visit(
+                            dst,
+                            seq,
+                            words + ([w] if w else []),
+                            cost + float(m.weights[j]),
+                        )
+
+            visit(m.start, [], [], 0.0)
+            expected = 2 * np.log(2) + 0.4 - 2 * np.log(p["<s>"]["a"] * p["a"]["</s>"])
+            self.assertAlmostEqual(min(costs), expected, places=5)
+            np.testing.assert_array_equal(m.pdf[1:], [0, 0, 1, 1])
+            m = None  # Release the memory maps before Windows removes the fixture.
+
     def test_resume_export(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -159,7 +245,7 @@ class Pipeline(unittest.TestCase):
                 for k in a.files:
                     np.testing.assert_array_equal(a[k], b[k])
             model = Model(result)
-            evaluate(model, root, root / "report.json")
+            evaluate(model, root, root / "report.json", loop=True)
             rows = json.loads((root / "report.json").read_text(encoding="utf8"))
             self.assertEqual(len(rows), 4)
             for row in rows:
@@ -170,6 +256,28 @@ class Pipeline(unittest.TestCase):
                 )
             x = train.audio(root / "0.wav")
             stream = Stream(model, False)
+            features = model.front(x.astype("f"))
+            net = Network(cfg["network"], len(model.pdf[1::2]), cfg["seed"])
+            with np.load(result / "weights.npz") as data:
+                net.load(data)
+            scores = model.acoustic_scores(x)
+            np.testing.assert_allclose(
+                net.forward(features, frozen=True)[0], scores, atol=2e-5
+            )
+            frames = []
+            advance = stream.decoder.step
+
+            def record(frame, *args):
+                if frame.size:
+                    frames.append(frame)
+                advance(frame, *args)
+
+            with patch.object(stream.decoder, "step", record):
+                for chunk in np.array_split(x, 37):
+                    stream.accept(chunk)
+                stream.flush()
+                np.testing.assert_allclose(frames, scores, atol=2e-5)
+            advance = None
             stream.accept(x)
             base = stream.flush()
             for chunk in np.array_split(x, 37):

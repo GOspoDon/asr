@@ -40,6 +40,7 @@ class MFCC:
 class Model:
     def __init__(self, directory):
         p = Path(directory)
+        self.directory = p
         self.manifest = validate(p, full=True)
         meta = json.loads((p / "model.json").read_text())
         self.cfg, self.start = meta["config"], meta["start"]
@@ -86,6 +87,13 @@ class Model:
     def forward(self, x, vector=None):
         cache = {"input": x, "ivector": np.zeros_like(x) if vector is None else vector}
         return eval_node("output", self.nodes, self.comps, cache, len(x))
+
+    def acoustic_scores(self, samples):
+        """Offline frame scores with the same boundary padding and phase as Stream."""
+        features = self.front(samples.astype("f"))
+        padded = np.pad(features, ((self.left, self.right), (0, 0)), mode="edge")
+        step = int(self.cfg["frame-subsampling-factor"])
+        return self.forward(padded)[self.left : self.left + len(features) : step]
 
 
 class Stream:
