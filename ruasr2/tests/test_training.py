@@ -389,11 +389,14 @@ class Pipeline(unittest.TestCase):
             root = Path(tmp)
             cfg = fixture(root)
             path = root / "train.json"
+            # Explicit shared central phone in distinct left/right contexts.
+            (root / "context.lex").write_text("дом d o m\nкот k o t\n", encoding="utf8")
+            cfg["lexicon"] = "context.lex"
             cfg["schedule"] = [{"objective": "ce", "epochs": 4, "lr": 0.01}]
             path.write_text(json.dumps(cfg))
             mono = train.train(path)
             cfg.update(run="context", initial_model="full/model",
-                       context={"max_pdfs": 12, "min_frames": 2},
+                       context={"max_pdfs": 12, "min_frames": 1},
                        phone_lm="bigram")
             cfg["schedule"] = [
                 {"objective": "ce", "epochs": 2, "lr": 0.001, "freeze_bn": True},
