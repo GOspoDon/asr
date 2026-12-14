@@ -188,7 +188,7 @@ def anchored_labels(scores, samples, words, lex, width, refine, return_states=Fa
     return (graph, path) if return_states else path
 
 
-def forward_backward(scores, graph):
+def forward_backward_reference(scores, graph):
     """Return log Z and its derivative with respect to the frame scores."""
     g = graph
     emit = scores[:, g.pdf]
@@ -209,6 +209,53 @@ def forward_backward(scores, graph):
             np.logaddexp.at(nxt, g.src, g.weights + (beta + emit[t])[g.dst])
             beta = nxt
     return z, post
+
+
+@njit(cache=True)
+def _logadd(a, b):
+    if a == -np.inf:
+        return b
+    if b == -np.inf:
+        return a
+    return max(a, b) + np.log1p(np.exp(-abs(a - b)))
+
+
+@njit(cache=True)
+def _fb(scores, pdf, src, dst, weights, initial, final):
+    frames, states = len(scores), len(pdf)
+    alpha = np.full((frames, states), -np.inf)
+    for j in range(states):
+        alpha[0, j] = initial[j] + scores[0, pdf[j]]
+    for t in range(1, frames):
+        for a in range(len(src)):
+            j = dst[a]
+            alpha[t, j] = _logadd(alpha[t, j], alpha[t-1, src[a]] + weights[a])
+        for j in range(states):
+            alpha[t, j] += scores[t, pdf[j]]
+    z = -np.inf
+    for j in range(states):
+        z = _logadd(z, alpha[-1, j] + final[j])
+    if not np.isfinite(z):
+        raise ValueError("no complete alignment, check duration and transcript")
+    beta = final.copy()
+    post = np.zeros_like(scores)
+    for t in range(frames-1, -1, -1):
+        for j in range(states):
+            post[t, pdf[j]] += np.exp(alpha[t, j] + beta[j] - z)
+        if t:
+            nxt = np.full(states, -np.inf)
+            for a in range(len(src)):
+                i, j = src[a], dst[a]
+                nxt[i] = _logadd(nxt[i], weights[a] + beta[j] + scores[t, pdf[j]])
+            beta = nxt
+    return z, post
+
+
+def forward_backward(scores, graph):
+    """Sparse log-domain forward-backward without per-frame arc temporaries."""
+    g = graph
+    return _fb(np.asarray(scores, dtype=np.float64), g.pdf, g.src, g.dst,
+               g.weights, g.initial, g.final)
 
 
 def lf_mmi(scores, numerator, denominator):
