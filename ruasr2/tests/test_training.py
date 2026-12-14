@@ -429,3 +429,21 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(stream.flush(), expected)
             del stream, model
             self.assertEqual(train.train(path, True), result)
+            # Independently force a known valid split to exercise the larger head.
+            from ruasr2.context import fit_tree
+            def split_tree(stats, count, **kwargs):
+                tree = fit_tree(stats, count, **kwargs)
+                if tree["pdf_count"] == count:
+                    p = 1
+                    tree["roots"][p] = {"side": 0, "group": [-1],
+                                        "yes": {"pdf": p}, "no": {"pdf": count}}
+                    tree["pdf_count"] += 1
+                return tree
+            cfg["run"] = "expanded"
+            path.write_text(json.dumps(cfg))
+            with patch.object(train, "fit_tree", split_tree):
+                expanded = train.train(path)
+            model = Model(expanded)
+            self.assertGreater(model.manifest["pdfs"], len(parents) if len(parents) == len(tree["roots"]) else len(tree["roots"]))
+            self.assertEqual(model.acoustic_scores(x).shape[1], model.manifest["pdfs"])
+            del model
