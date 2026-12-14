@@ -39,6 +39,18 @@ pip install -r requirements.txt     # numpy; scipy (желательно); sound
 # Linux, микрофон:  sudo apt install libportaudio2
 ```
 
+## E11. [Общеречевая LM и расширение словаря](docs/E11.md)
+
+Девять вариантов сравнивают исходную Golos LM, собственную триграмму Tatoeba + UD Russian-Taiga и их интерполяцию при 44 537, 50 000 и 100 000 словоформ. Акустика Golos100 tri, G2P v1 и поиск E06 фиксированы. [Источники и контрольные суммы](docs/E11_sources.json). Подготовка и результаты приведены в отчёте. Исходный пакет и настройки по умолчанию сохранены.
+
+После подготовки локальных артефактов E11 можно сравнить один файл без переупаковки модели.
+
+```powershell
+python -m e11.recognize base 44537 speech.wav
+python -m e11.recognize text 100000 speech.wav
+python -m e11.recognize mix 100000 speech.wav
+```
+
 ## E10. [Стабилизация и проверка диктовки](docs/E10.md)
 
 Для самостоятельной записи запустите `python -m e10.general --list`, затем `python -m e10.general --speaker s01`. Говорите после READY. Проверьте результат через `python -m e10.general --check`. Личные записи остаются в игнорируемом Git каталоге `data/dev_general`. Перед подбором словаря и обучением собственной LM используйте `python -m e10.filter_lm --text train.txt --out clean.txt` и проверьте состав источников.

@@ -1,0 +1,69 @@
+{
+  "rus.bz2": {
+    "url": "https://downloads.tatoeba.org/exports/per_language/rus/rus_sentences_detailed.tsv.bz2",
+    "license": "CC-BY-2.0-FR",
+    "sha256": "181b90d39926bc991fb90c8cb616e09fb6f8d0157e5190d653752af0e59515e2",
+    "eligible": 1140405,
+    "kept": 100000,
+    "date": "2026-12-12",
+    "attribution": "Tatoeba contributors, ID and username in local credits.tsv",
+    "terms": "https://creativecommons.org/licenses/by/2.0/fr/"
+  },
+  "a.conllu": {
+    "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_Russian-Taiga/r2.17/ru_taiga-ud-train-a.conllu",
+    "license": "CC-BY-SA-4.0",
+    "sha256": "d12f8d99e1370fad142fdbd5aea387715249bc34bf5494c5d6dd63c795dfa85e",
+    "eligible": 17597,
+    "kept": 14000
+  },
+  "b.conllu": {
+    "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_Russian-Taiga/r2.17/ru_taiga-ud-train-b.conllu",
+    "license": "CC-BY-SA-4.0",
+    "sha256": "82c0b23692ff0ebcdb7e53d40d74396b75dc92a076e4c0a014c1f32e10cb14ac",
+    "eligible": 11692,
+    "kept": 11692
+  },
+  "c.conllu": {
+    "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_Russian-Taiga/r2.17/ru_taiga-ud-train-c.conllu",
+    "license": "CC-BY-SA-4.0",
+    "sha256": "9a6301fd797395b2b7c5fbc25880f445248ba04571e4cc691e38a2fd3130e738",
+    "eligible": 13861,
+    "kept": 13861
+  },
+  "d.conllu": {
+    "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_Russian-Taiga/r2.17/ru_taiga-ud-train-d.conllu",
+    "license": "CC-BY-SA-4.0",
+    "sha256": "6bc5c4ce2e7389f6956373c8e565ba63a3501206988dbf6b64dcb1305be79021",
+    "eligible": 23651,
+    "kept": 14000
+  },
+  "e.conllu": {
+    "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_Russian-Taiga/r2.17/ru_taiga-ud-train-e.conllu",
+    "license": "CC-BY-SA-4.0",
+    "sha256": "07bab379f51eafb3aedc46fd77a1a96a01d3d8931186387a373d8a6c2689b02d",
+    "eligible": 23436,
+    "kept": 14000
+  },
+  "seed": 42,
+  "tokens": 1282067,
+  "types": 120779,
+  "additions": 101340,
+  "outputs": {
+    "train.txt": "75ecc2e3e5255454b7c0a5a1214346986af168c4720304adac68da8ea81e2dd7",
+    "credits.tsv": "d07078421c976a7f5e9673c67f2ede0f1cded55fdcd62838ff7e7214412cf914",
+    "50000.txt": "52521f013f395b035d358e887288d9542e5fe96ddb216c92ae035ccc1a825af7",
+    "100000.txt": "0609a4f1be71496e15216f827d3131069a0d2ac3a24bc17aa05f876dec61d99e"
+  },
+  "taiga_attribution": {
+    "authors": [
+      "Olga Lyashevskaya",
+      "Olga Rudina",
+      "Natalia Vlasova",
+      "Anna Zhuravleva"
+    ],
+    "release": "UD Russian-Taiga r2.17",
+    "terms": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "readme": "https://github.com/UniversalDependencies/UD_Russian-Taiga/blob/r2.17/README.md"
+  },
+  "changes": "Training samples only, normalized Russian tokens, deduplicated and filtered, original IDs in local credits.tsv"
+}
