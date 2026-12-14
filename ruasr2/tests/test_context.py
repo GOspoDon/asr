@@ -39,3 +39,22 @@ class ContextTests(unittest.TestCase):
         np.testing.assert_array_equal(a.total, b.total)
         np.testing.assert_array_equal(a.square, b.square)
         self.assertAlmostEqual(a.likelihood(1e-4), b.likelihood(1e-4))
+
+
+    def test_alignment_statistics(self):
+        from ruasr2.context import accumulate_alignment
+        from ruasr2.objective import transcript, viterbi
+
+        graph = transcript(["w"], {"w": [[1, 2, 1]]}, 3)
+        scores = np.full((3, 3), -100.0)
+        scores[np.arange(3), [1, 2, 1]] = 10
+        path, _ = viterbi(scores, graph, return_states=True)
+        np.testing.assert_array_equal(graph.pdf[path], [1, 2, 1])
+        self.assertNotEqual(path[0], path[2])
+        frames = np.array([[1., 2.], [3., 4.], [5., 6.]])
+        stats = {}
+        accumulate_alignment(stats, graph, path, frames)
+        accumulate_alignment(stats, graph, path, frames)
+        self.assertEqual(sum(s.count for s in stats.values()), 6)
+        np.testing.assert_array_equal(stats[(-1, 1, 2)].total, [2, 4])
+        np.testing.assert_array_equal(stats[(2, 1, -1)].total, [10, 12])
