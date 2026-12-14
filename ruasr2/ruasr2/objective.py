@@ -6,6 +6,8 @@ import numpy as np
 from numba import njit
 from scipy.special import logsumexp
 
+from .context import contexts
+
 
 @dataclass
 class Graph:
@@ -15,6 +17,7 @@ class Graph:
     weights: np.ndarray
     initial: np.ndarray
     final: np.ndarray
+    contexts: tuple | None = None
 
 
 def hmm(labels, starts, ends, links, size, phone_lm=None):
@@ -70,12 +73,14 @@ def phone_loop(size, phone_lm=None):
 def transcript(words, lex, size, phone_lm=None):
     # Parallel pronunciation chains, with an optional silence at each word boundary.
     labels, links = [0], []
+    keys = [(-1, 0, -1)]
     prev = starts = [0]
     for k, w in enumerate(words):
         ends = []
         for pron in lex[w]:
             begin = len(labels)
             labels.extend(pron)
+            keys.extend(contexts(pron))
             links.extend((i, begin) for i in prev)
             if k == 0:
                 starts = starts + [begin]
@@ -84,7 +89,10 @@ def transcript(words, lex, size, phone_lm=None):
         links.extend((i, len(labels)) for i in ends)
         prev = ends + [len(labels)]
         labels.append(0)
-    return hmm(labels, starts, prev, links, size, phone_lm)
+        keys.append((-1, 0, -1))
+    graph = hmm(labels, starts, prev, links, size, phone_lm)
+    graph.contexts = tuple(keys)
+    return graph
 
 
 @njit(cache=True)
@@ -117,16 +125,16 @@ def _best(emit, src, dst, weights, initial, final):
     return path, boundaries
 
 
-def viterbi(scores, graph, prior=None):
+def viterbi(scores, graph, prior=None, return_states=False):
     g = graph
     emit = scores[:, g.pdf]
     if prior is not None:
         emit += prior
     path, starts = _best(emit, g.src, g.dst, g.weights, g.initial, g.final)
-    return g.pdf[path], starts
+    return (path if return_states else g.pdf[path]), starts
 
 
-def anchored_labels(scores, samples, words, lex, width, refine):
+def anchored_labels(scores, samples, words, lex, width, refine, return_states=False):
     """Regularize progress in phone units, discounting quiet frames."""
     graph = transcript(words, lex, scores.shape[1])
     windows = np.lib.stride_tricks.sliding_window_view(samples, 400)[::480]
@@ -148,7 +156,8 @@ def anchored_labels(scores, samples, words, lex, width, refine):
     # Remove the utterance-wide class bias so a common vowel cannot occupy
     # almost the whole utterance just by having the largest output bias.
     evidence = scores - scores.mean(axis=0) if refine else np.zeros_like(scores)
-    return viterbi(evidence, graph, prior)[0]
+    path = viterbi(evidence, graph, prior, return_states=return_states)[0]
+    return (graph, path) if return_states else path
 
 
 def forward_backward(scores, graph):
