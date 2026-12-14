@@ -17,7 +17,7 @@ class Graph:
     final: np.ndarray
 
 
-def hmm(labels, starts, ends, links, size):
+def hmm(labels, starts, ends, links, size, phone_lm=None):
     # A phone lasts Geometric(0.5) frames. A new phone costs log(size).
     n = len(labels)
     initial = np.full(n, -np.inf)
@@ -27,15 +27,47 @@ def hmm(labels, starts, ends, links, size):
     src, dst = np.array([(i, i) for i in range(n)] + links).T
     weights = np.full(len(src), np.log(0.5 / size))
     weights[:n] = np.log(0.5)
-    return Graph(np.asarray(labels), src, dst, weights, initial, final)
+    labels = np.asarray(labels)
+    if phone_lm is not None:
+        first, transition = phone_lm
+        initial[starts] = np.log(first[labels[starts]])
+        weights[n:] = np.log(0.5 * transition[labels[src[n:]], labels[dst[n:]]])
+    return Graph(labels, src, dst, weights, initial, final)
 
 
-def phone_loop(size):
+def estimate_phone_bigram(sentences, lex, size, smoothing=1.0):
+    """Smoothed phone-entry probabilities from canonical training pronunciations.
+
+    Include both direct word joins and joins through optional silence.
+    Duration self-loops are not phone entries and are not counted here.
+    """
+    if not np.isfinite(smoothing) or smoothing <= 0:
+        raise ValueError("phone LM smoothing must be positive")
+    first = np.full(size, smoothing, dtype=float)
+    counts = np.full((size, size), smoothing, dtype=float)
+    for words in sentences:
+        parts = [lex[w][0] for w in words]
+        first[0] += 0.5
+        first[parts[0][0]] += 0.5
+        counts[0, parts[0][0]] += 0.5
+        for seq in parts:
+            for a, b in zip(seq, seq[1:]):
+                counts[a, b] += 1
+        for left, right in zip(parts, parts[1:]):
+            a, b = left[-1], right[0]
+            counts[a, b] += 0.5
+            counts[a, 0] += 0.5
+            counts[0, b] += 0.5
+        counts[parts[-1][-1], 0] += 0.5
+    return first / first.sum(), counts / counts.sum(axis=1, keepdims=True)
+
+
+def phone_loop(size, phone_lm=None):
     ids = list(range(size))
-    return hmm(ids, ids, ids, [(i, j) for i in ids for j in ids], size)
+    return hmm(ids, ids, ids, [(i, j) for i in ids for j in ids], size, phone_lm)
 
 
-def transcript(words, lex, size):
+def transcript(words, lex, size, phone_lm=None):
     # Parallel pronunciation chains, with an optional silence at each word boundary.
     labels, links = [0], []
     prev = starts = [0]
@@ -52,7 +84,7 @@ def transcript(words, lex, size):
         links.extend((i, len(labels)) for i in ends)
         prev = ends + [len(labels)]
         labels.append(0)
-    return hmm(labels, starts, prev, links, size)
+    return hmm(labels, starts, prev, links, size, phone_lm)
 
 
 @njit(cache=True)
