@@ -15,6 +15,7 @@ from .objective import (
     anchored_labels,
     bootstrap,
     cross_entropy,
+    estimate_phone_bigram,
     lf_mmi,
     phone_loop,
     transcript,
@@ -145,7 +146,15 @@ def train(config, resume=False):
     else:
         save(checkpoint, net, state, signature, step)
     front = MFCC()
-    den = phone_loop(len(phones))
+    lm_kind = cfg.get("phone_lm", "uniform")
+    if lm_kind not in ("uniform", "bigram"):
+        raise ValueError("phone_lm must be uniform or bigram")
+    phone_lm = (
+        estimate_phone_bigram(sentences, lex, len(phones),
+                              cfg.get("phone_lm_smoothing", 1.0))
+        if lm_kind == "bigram" else None
+    )
+    den = phone_loop(len(phones), phone_lm)
     batches = (len(items) + batch - 1) // batch
     log = run / "training.jsonl"
     if resume and log.exists():
@@ -185,7 +194,9 @@ def train(config, resume=False):
                         labels = bootstrap(words, lex, len(scores))
                     value, dy = cross_entropy(scores, labels)
                 else:
-                    value, dy = lf_mmi(scores, transcript(words, lex, len(phones)), den)
+                    value, dy = lf_mmi(
+                        scores, transcript(words, lex, len(phones), phone_lm), den
+                    )
                 loss += value / len(ids)
                 for k, v in net.backward(tape, dy).items():
                     grad[k] += v / len(ids)
