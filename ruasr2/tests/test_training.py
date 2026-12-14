@@ -108,6 +108,26 @@ class Math(unittest.TestCase):
             np.testing.assert_allclose(post, occ / total, atol=1e-12)
             np.testing.assert_array_equal(viterbi(scores, g)[0], labels)
 
+    def test_sparse_forward_backward_parity(self):
+        from ruasr2.objective import forward_backward_reference, context_loop
+        rng = np.random.default_rng(2020)
+        lex = {"a": [[1, 2]], "b": [[2, 1]]}
+        tree = {"roots": [{"pdf": 0},
+                          {"side": 0, "group": [-1], "yes": {"pdf": 1},
+                           "no": {"pdf": 3}}, {"pdf": 2}], "pdf_count": 4}
+        graphs = [phone_loop(3), transcript(["a", "b"], lex, 3),
+                  context_loop(lex, 3, tree),
+                  transcript(["a", "b"], lex, 3, tree=tree)]
+        for g in graphs:
+            for frames in (5, 37, 150):
+                for scale in (1, 100):
+                    scores = rng.normal(size=(frames, int(g.pdf.max()) + 1)) * scale
+                    z, post = forward_backward(scores, g)
+                    ref, expected = forward_backward_reference(scores, g)
+                    np.testing.assert_allclose(z, ref, rtol=1e-12, atol=1e-10)
+                    np.testing.assert_allclose(post, expected, rtol=1e-9, atol=1e-10)
+                    np.testing.assert_allclose(post.sum(axis=1), 1, atol=1e-9)
+
     def test_phone_bigram_objective(self):
         from ruasr2.objective import estimate_phone_bigram
 
