@@ -108,6 +108,42 @@ class Math(unittest.TestCase):
             np.testing.assert_allclose(post, occ / total, atol=1e-12)
             np.testing.assert_array_equal(viterbi(scores, g)[0], labels)
 
+    def test_phone_bigram_objective(self):
+        from ruasr2.objective import estimate_phone_bigram
+
+        lex = {"a": [[1, 2]], "b": [[2, 1]]}
+        lm = estimate_phone_bigram([["a", "b"], ["a"]], lex, 3)
+        first, trans = lm
+        self.assertAlmostEqual(first.sum(), 1)
+        np.testing.assert_allclose(trans.sum(axis=1), 1)
+        self.assertTrue(np.all(trans > 0))
+        num = transcript(["a"], lex, 3, lm)
+        den = phone_loop(3, lm)
+        scores = np.random.default_rng(42).normal(size=(4, 3))
+        for g in (num, den):
+            total = 0.0
+            occ = np.zeros_like(scores)
+            for edges in itertools.product(range(len(g.src)), repeat=3):
+                if any(g.dst[a] != g.src[b] for a, b in zip(edges, edges[1:])):
+                    continue
+                states = [g.src[edges[0]]] + [g.dst[a] for a in edges]
+                idx = np.arange(4), g.pdf[states]
+                weight = np.exp(g.initial[states[0]] + g.final[states[-1]]
+                                + g.weights[list(edges)].sum() + scores[idx].sum())
+                total += weight
+                occ[idx] += weight
+            z, post = forward_backward(scores, g)
+            self.assertAlmostEqual(z, np.log(total))
+            np.testing.assert_allclose(post, occ / total, atol=1e-12)
+        loss, grad = lf_mmi(scores, num, den)
+        self.assertGreaterEqual(loss, 0)
+        for t, p in np.ndindex(scores.shape):
+            delta = np.zeros_like(scores)
+            delta[t, p] = 1e-6
+            numerical = (lf_mmi(scores + delta, num, den)[0]
+                         - lf_mmi(scores - delta, num, den)[0]) / 2e-6
+            self.assertAlmostEqual(numerical, grad[t, p], places=7)
+
     def test_gradients(self):
         rng = np.random.default_rng(5)
         model = Network({"width": 4, "rank": 2, "strides": [1, 2]}, 3, 5)
