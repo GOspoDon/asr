@@ -6,6 +6,7 @@ from math import log, log10
 
 import numpy as np
 
+from .context import contexts, lookup, pdf_parents
 from .g2p import SIL, g2p_word
 from .package import seal
 
@@ -62,7 +63,7 @@ def bigram(sentences, path):
     return unigram, explicit, backoff
 
 
-def export(path, net, phones, lex, sentences, decoder):
+def export(path, net, phones, lex, sentences, decoder, tree=None):
     path.mkdir(parents=True, exist_ok=True)
     words = sorted(lex)
     unigrams, explicit, bow = bigram(sentences, path / "lm.arpa")
@@ -114,7 +115,8 @@ def export(path, net, phones, lex, sentences, decoder):
             cost = -scale * log(p) + decoder["word_cost"] + log(len(lex[w]))
             for seq in lex[w]:
                 node = root
-                for phone in seq:
+                labels = seq if tree is None else [lookup(tree, k) for k in contexts(seq)]
+                for phone in labels:
                     key = (node, phone)
                     if key not in children:
                         emit, end = state(), state()
@@ -134,11 +136,12 @@ def export(path, net, phones, lex, sentences, decoder):
     np.save(path / "arcs.npy", matrix)
     np.save(path / "offsets.npy", offsets)
     np.save(path / "final.npy", np.float32(final))
-    pdf = np.repeat(np.arange(len(phones), dtype=np.int32), 2)
+    parents = np.arange(len(phones), dtype=np.int32) if tree is None else pdf_parents(tree)
+    pdf = np.repeat(np.arange(len(parents), dtype=np.int32), 2)
     np.savez(
         path / "transition.npz",
         pdf=np.r_[np.int32(-1), pdf],
-        phone=np.r_[np.int32(0), pdf + 1],
+        phone=np.r_[np.int32(0), np.repeat(parents + 1, 2)],
     )
     cfg = {
         "frame-subsampling-factor": "3",
@@ -155,4 +158,10 @@ def export(path, net, phones, lex, sentences, decoder):
         path / "weights.npz",
         **{k: v.astype("f") for k, v in {**net.params, **net.stats}.items()},
     )
-    seal(path, "monophone-tdnnf", ["<eps>"] + phones, ("lexicon.txt", "lm.arpa"))
+    extras = ("lexicon.txt", "lm.arpa")
+    family = "monophone-tdnnf"
+    if tree is not None:
+        (path / "tree.json").write_text(json.dumps(tree), encoding="utf8")
+        extras += ("tree.json",)
+        family = "context-tdnnf"
+    seal(path, family, ["<eps>"] + phones, extras)
