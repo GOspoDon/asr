@@ -18,6 +18,7 @@ class Graph:
     initial: np.ndarray
     final: np.ndarray
     contexts: tuple | None = None
+    factors: tuple | None = None
 
 
 def hmm(labels, starts, ends, links, size, phone_lm=None):
@@ -92,6 +93,16 @@ def context_loop(lex, size, tree, phone_lm=None):
         links.extend((i, j) for j in targets)
     g = hmm([k[1] for k in keys], starts, ends, links, size, phone_lm)
     g.contexts = tuple(keys)
+    # All states ending in (p,r) have identical phone-entry arcs. All
+    # destinations starting with (l,p) have identical incoming entries.
+    # Factor their complete bipartite blocks, keeping duration arcs separate.
+    left, right, blocks = {}, {}, {}
+    source = np.array([left.setdefault(k[1:], len(left)) for k in keys])
+    target = np.array([right.setdefault(k[:2], len(right)) for k in keys])
+    for (i, j), weight in zip(links, g.weights[len(keys):]):
+        blocks[source[i], target[j]] = weight
+    u, v = np.array(list(blocks)).T
+    g.factors = source, target, u, v, np.array(list(blocks.values()))
     g.pdf = np.asarray([lookup(tree, key) for key in keys], dtype=np.int32)
     return g
 
@@ -162,9 +173,11 @@ def viterbi(scores, graph, prior=None, return_states=False):
     return (path if return_states else g.pdf[path]), starts
 
 
-def anchored_labels(scores, samples, words, lex, width, refine, return_states=False):
+def anchored_labels(scores, samples, words, lex, width, refine, return_states=False,
+                    tree=None, phone_lm=None):
     """Regularize progress in phone units, discounting quiet frames."""
-    graph = transcript(words, lex, scores.shape[1])
+    size = len(tree["roots"]) if tree is not None else scores.shape[1]
+    graph = transcript(words, lex, size, phone_lm, tree)
     windows = np.lib.stride_tricks.sliding_window_view(samples, 400)[::480]
     rms = np.sqrt(np.mean(windows.astype(float) ** 2, axis=1))
     level = 20 * np.log10((rms + 1) / (np.percentile(rms, 95) + 1))
@@ -251,9 +264,47 @@ def _fb(scores, pdf, src, dst, weights, initial, final):
     return z, post
 
 
+@njit(cache=True)
+def _propagate(x, source, target, u, v, weights):
+    a = np.full(len(x), -np.inf)
+    b = np.full(len(x), -np.inf)
+    for i, group in enumerate(source):
+        a[group] = _logadd(a[group], x[i])
+    for k in range(len(u)):
+        b[v[k]] = _logadd(b[v[k]], a[u[k]] + weights[k])
+    for i, group in enumerate(target):
+        a[i] = _logadd(x[i] + np.log(0.5), b[group])
+    return a
+
+
+@njit(cache=True)
+def _context_fb(scores, pdf, initial, final, factors):
+    source, target, u, v, weights = factors
+    alpha = np.empty((len(scores), len(pdf)))
+    alpha[0] = initial + scores[0, pdf]
+    for t in range(1, len(scores)):
+        alpha[t] = _propagate(alpha[t-1], source, target, u, v, weights) + scores[t, pdf]
+    z = -np.inf
+    for j in range(len(pdf)):
+        z = _logadd(z, alpha[-1, j] + final[j])
+    if not np.isfinite(z):
+        raise ValueError("no complete alignment")
+    post = np.zeros_like(scores)
+    beta = final
+    for t in range(len(scores)-1, -1, -1):
+        for j in range(len(pdf)):
+            post[t, pdf[j]] += np.exp(alpha[t, j] + beta[j] - z)
+        if t:
+            beta = _propagate(beta + scores[t, pdf], target, source, v, u, weights)
+    return z, post
+
+
 def forward_backward(scores, graph):
     """Sparse log-domain forward-backward without per-frame arc temporaries."""
     g = graph
+    if g.factors is not None:
+        return _context_fb(np.asarray(scores, dtype=np.float64), g.pdf,
+                           g.initial, g.final, g.factors)
     return _fb(np.asarray(scores, dtype=np.float64), g.pdf, g.src, g.dst,
                g.weights, g.initial, g.final)
 

@@ -94,7 +94,8 @@ def export(path, net, phones, lex, sentences, decoder, tree=None):
 
     # Share pronunciation prefixes within each LM history. The fallback
     # trie is shared across histories; explicit continuations have their
-    # own sparse tries. Word costs are paid only at pronunciation exit.
+    # own sparse tries. Push the cheapest reachable word cost to each
+    # prefix. Differences telescope, including pronunciation penalties.
     scale = decoder["lm_scale"]
     for w, src in {"<s>": 0, **ids}.items():
         arc(src, src, 2, cost=log(2))
@@ -105,6 +106,7 @@ def export(path, net, phones, lex, sentences, decoder, tree=None):
     ]:
         # A node represents a consumed prefix, not an emitting state.
         children = {}
+        potential = {}
         terminals = []
         root = state()
         arc(src, root)
@@ -121,13 +123,29 @@ def export(path, net, phones, lex, sentences, decoder, tree=None):
                     if key not in children:
                         emit, end = state(), state()
                         children[key] = end
+                        potential[end] = np.inf
                         arc(node, emit)
                         arc(emit, emit, 2 * phone + 1, cost=log(2))
                         arc(emit, end, 2 * phone + 2, cost=log(2))
                     node = children[key]
+                    potential[node] = min(potential[node], cost)
                 terminals.append((node, ids[w], cost))
+        # If every word costs more than the beam, silence alone survives
+        # the initial epsilon closure. Defer the common excess by one
+        # phone so the first acoustic observation can compete with silence.
+        cheapest = min((c for _, _, c in terminals), default=0.0)
+        if cheapest >= decoder["beam"]:
+            excess = cheapest - 0.5 * decoder["beam"]
+            for (parent, _), end in children.items():
+                if parent == root:
+                    potential[end] -= excess
+        potential[root] = 0.0
+        for node in potential:
+            for i, (_, _, _, emit) in enumerate(arcs[node]):
+                end = arcs[emit][1][3]
+                arcs[node][i] = (0, 0, potential[end] - potential[node], emit)
         for node, wid, cost in terminals:
-            arc(node, wid, word=wid, cost=cost)
+            arc(node, wid, word=wid, cost=cost - potential[node])
     offsets = np.cumsum([0] + [len(a) for a in arcs], dtype=np.int32)
     matrix = np.zeros((offsets[-1], 4), np.int32)
     for i, edges in enumerate(arcs):

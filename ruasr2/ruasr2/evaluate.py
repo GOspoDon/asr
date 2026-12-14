@@ -115,7 +115,10 @@ def context_metadata(model):
     for line in (model.directory / "lexicon.txt").read_text(encoding="utf8").splitlines():
         word, *seq = line.split()
         lex[word].append([names.index(p) for p in seq])
-    tree = json.loads((model.directory / "tree.json").read_text(encoding="utf8"))
+    if model.manifest["family"] == "monophone-tdnnf":
+        tree = {"roots": [{"pdf": i} for i in range(len(names))], "pdf_count": len(names)}
+    else:
+        tree = json.loads((model.directory / "tree.json").read_text(encoding="utf8"))
     return names, lex, tree
 
 
@@ -136,7 +139,7 @@ def evaluate(model, folder, out=None, loop=False):
     if loop:
         family = model.manifest["family"]
         names = model.manifest["phones"][1:]
-        if family == "context-tdnnf":
+        if family == "context-tdnnf" or (family == "monophone-tdnnf" and loop == "context"):
             names, lex, tree = context_metadata(model)
             graph = context_loop(lex, len(names), tree)
             parents = pdf_parents(tree)

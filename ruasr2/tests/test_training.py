@@ -128,6 +128,23 @@ class Math(unittest.TestCase):
                     np.testing.assert_allclose(post, expected, rtol=1e-9, atol=1e-10)
                     np.testing.assert_allclose(post.sum(axis=1), 1, atol=1e-9)
 
+    def test_factored_context_bigram(self):
+        from ruasr2.objective import context_loop, estimate_phone_bigram, forward_backward_reference
+        from ruasr2.context import fit_tree
+
+        lex = {"a": [[1, 2, 1], [1]], "b": [[2, 2, 1]], "c": [[1, 2, 2]]}
+        lm = estimate_phone_bigram([["a", "b"], ["c"]], lex, 3)
+        tree = fit_tree({}, 3)
+        den = context_loop(lex, 3, tree, lm)
+        num = transcript(["a", "b"], lex, 3, lm, tree)
+        scores = np.random.default_rng(42).normal(size=(30, 3))
+        for scale in (1, 100):
+            z, post = forward_backward(scores * scale, den)
+            ref, expected = forward_backward_reference(scores * scale, den)
+            np.testing.assert_allclose(z, ref, atol=1e-10)
+            np.testing.assert_allclose(post, expected, atol=1e-10)
+            self.assertGreaterEqual(z + 1e-10, forward_backward(scores * scale, num)[0])
+
     def test_phone_bigram_objective(self):
         from ruasr2.objective import estimate_phone_bigram
 
@@ -276,6 +293,30 @@ class Pipeline(unittest.TestCase):
             np.testing.assert_array_equal(m.pdf[1:], [0, 0, 1, 1])
             m = None  # Release the memory maps before Windows removes the fixture.
 
+    def test_pruned_prefix_final(self):
+        from ruasr2.graph import export
+        from ruasr2.runtime import Decoder
+
+        # Each complete word costs more than the beam. At exit, unpaid
+        # prefix costs would let unfinished competitors kill every final.
+        with tempfile.TemporaryDirectory() as td:
+            words = {f"w{i}": [list(seq)] for i, seq in enumerate(
+                itertools.product(range(1, 6), repeat=5))}
+            net = Network({"width": 4, "rank": 2, "strides": [1]}, 6, 42)
+            export(Path(td), net, ["sil", "a", "b", "c", "d", "e"], words,
+                   [[w] for w in words],
+                   {"lm_scale": 1.5, "beam": 10, "max_active": 3000, "word_cost": 0})
+            model = Model(td)
+            for word in ("w0", "w781", "w3124"):
+                decoder = Decoder(model)
+                for phone in words[word][0]:
+                    scores = np.full(6, -30, dtype="f")
+                    scores[phone] = 0
+                    decoder.step(scores)
+                self.assertTrue(np.isfinite(model.final[decoder.states[:decoder.n]]).any())
+                self.assertEqual(decoder.best(True)[0], word)
+            del decoder, model
+
     def test_shared_prefix_graph_costs(self):
         from ruasr2.graph import bigram, export
 
@@ -421,7 +462,7 @@ class Pipeline(unittest.TestCase):
             cfg["schedule"] = [{"objective": "ce", "epochs": 4, "lr": 0.01}]
             path.write_text(json.dumps(cfg))
             mono = train.train(path)
-            cfg.update(run="context", initial_model="full/model",
+            cfg.update(run="context", initial_model="full/model", export_stages=True,
                        context={"max_pdfs": 12, "min_frames": 1},
                        phone_lm="bigram")
             cfg["schedule"] = [
@@ -482,15 +523,18 @@ class Pipeline(unittest.TestCase):
 
             def interrupt(*args):
                 real_save(*args)
-                if args[-1] == 5:
+                if args[-1] in (4, 5):
                     raise InterruptedError
 
             with patch.object(train, "fit_tree", split_tree):
                 with patch.object(train, "save", interrupt), self.assertRaises(InterruptedError):
                     train.train(path)
-                resumed = train.train(path, True)
+                with patch.object(train, "fit_tree", side_effect=AssertionError):
+                    with patch.object(train, "save", interrupt), self.assertRaises(InterruptedError):
+                        train.train(path, True)
+                    resumed = train.train(path, True)
+            self.assertTrue((resumed.parent / "epoch-2" / "manifest.json").is_file())
             with np.load(expanded / "weights.npz") as a, np.load(resumed / "weights.npz") as b:
                 self.assertEqual(set(a.files), set(b.files))
                 for key in a.files:
                     np.testing.assert_array_equal(a[key], b[key])
-
