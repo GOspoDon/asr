@@ -9,7 +9,8 @@ import numpy as np
 import soundfile as sf
 
 from .g2p import g2p_word, normalize_text
-from .objective import phone_loop, transcript, viterbi
+from .objective import context_loop, phone_loop, transcript, viterbi
+from .context import pdf_parents
 
 
 def audio(path):
@@ -108,6 +109,16 @@ def summary(rows):
     )
 
 
+def context_metadata(model):
+    names = model.manifest["phones"][1:]
+    lex = defaultdict(list)
+    for line in (model.directory / "lexicon.txt").read_text(encoding="utf8").splitlines():
+        word, *seq = line.split()
+        lex[word].append([names.index(p) for p in seq])
+    tree = json.loads((model.directory / "tree.json").read_text(encoding="utf8"))
+    return names, lex, tree
+
+
 def evaluate(model, folder, out=None, loop=False):
     from . import Stream
 
@@ -123,10 +134,17 @@ def evaluate(model, folder, out=None, loop=False):
     stream = Stream(model, False, bool(refs))
     vocab = set(model.words.values())
     if loop:
-        if model.manifest["family"] != "monophone-tdnnf":
-            raise ValueError("phone loop requires a monophone model")
-        graph = phone_loop(model.manifest["pdfs"])
+        family = model.manifest["family"]
         names = model.manifest["phones"][1:]
+        if family == "context-tdnnf":
+            names, lex, tree = context_metadata(model)
+            graph = context_loop(lex, len(names), tree)
+            parents = pdf_parents(tree)
+        elif family == "monophone-tdnnf":
+            graph = phone_loop(model.manifest["pdfs"])
+            parents = np.arange(len(names))
+        else:
+            raise ValueError("phone loop requires an independently trained model")
     counts = np.zeros(4, int)
     phone_count = loop_count = 0
     pe = pn = 0
@@ -158,7 +176,7 @@ def evaluate(model, folder, out=None, loop=False):
         if loop and len(x) >= 400:
             scores = model.acoustic_scores(x)
             labels, starts = viterbi(scores, graph)
-            predicted = [names[i] for i in labels[starts] if i]
+            predicted = [names[i] for i in parents[labels[starts]] if i]
             rows[-1]["loop"] = predicted
             if not refs:
                 parts = [g2p_word(w) for w in normalize_text(ref)]
