@@ -220,6 +220,51 @@ class Pipeline(unittest.TestCase):
             np.testing.assert_array_equal(m.pdf[1:], [0, 0, 1, 1])
             m = None  # Release the memory maps before Windows removes the fixture.
 
+    def test_shared_prefix_graph_costs(self):
+        from ruasr2.graph import bigram, export
+
+        # Prefix words, homophones, alternate pronunciations and backoff.
+        sentences = [["a", "b"], ["a", "c"], ["d", "a"], ["b"]]
+        lex = {"a": [[1]], "b": [[1, 2], [2]], "c": [[1, 2]], "d": [[2, 1]]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            net = Network({"width": 4, "rank": 2, "strides": [1]}, 3, 42)
+            uni, rows, bow = bigram(sentences, path / "reference.arpa")
+            export(path, net, ["sil", "a", "b"], lex, sentences,
+                   {"lm_scale": 1.7, "beam": 100, "max_active": 10000,
+                    "word_cost": 0.3})
+            m = Model(path)
+            ids = {w: i + 1 for i, w in enumerate(sorted(lex))}
+
+            def prob(h, w):
+                return rows[h].get(w, bow[h] * uni[w])
+
+            for words in itertools.product(sorted(lex), repeat=2):
+                for variants in itertools.product(*(lex[w] for w in words)):
+                    tids = [tid for seq in variants for p in seq
+                            for tid in (2*p+1, 2*p+2)]
+                    target = [ids[w] for w in words]
+                    best = np.inf
+                    stack = [(m.start, 0, 0, 0.0)]
+                    while stack:
+                        s, t, k, cost = stack.pop()
+                        if t == len(tids) and k == len(target):
+                            best = min(best, cost + m.final[s])
+                        for j in range(m.offsets[s], m.offsets[s+1]):
+                            tid, w, _, dst = m.arcs[j]
+                            if tid and (t == len(tids) or tid != tids[t]):
+                                continue
+                            if w and (k == len(target) or w != target[k]):
+                                continue
+                            stack.append((dst, t + bool(tid), k + bool(w),
+                                          cost + float(m.weights[j])))
+                    expected = len(tids)*np.log(2) + 0.6
+                    expected += sum(np.log(len(lex[w])) for w in words)
+                    expected -= 1.7 * sum(np.log(prob(h, w)) for h, w in
+                                          zip(("<s>",) + words, words + ("</s>",)))
+                    self.assertAlmostEqual(best, expected, places=5)
+            del m
+
     def test_resume_export(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
