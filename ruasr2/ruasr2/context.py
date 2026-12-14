@@ -126,3 +126,38 @@ def accumulate_alignment(stats, graph, path, frames):
         key = graph.contexts[state]
         value = Stats.from_frames(x[path == state])
         stats[key] = stats[key] + value if key in stats else value
+
+
+def pdf_parents(tree):
+    """Return the central monophone of every tied output class."""
+    parents = np.full(tree["pdf_count"], -1, dtype=np.int32)
+    for phone, root in enumerate(tree["roots"]):
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            if "pdf" in node:
+                p = node["pdf"]
+                if not 0 <= p < len(parents) or parents[p] != -1:
+                    raise ValueError("invalid or duplicate tree leaf")
+                parents[p] = phone
+            else:
+                stack.extend((node["yes"], node["no"]))
+    if np.any(parents < 0):
+        raise ValueError("missing tree leaf")
+    return parents
+
+
+def initialize_network(mono, tree, seed):
+    """Copy the trunk and duplicate each parent monophone's output row."""
+    from .network import Network
+
+    parents = pdf_parents(tree)
+    if len(tree["roots"]) != len(mono.params["head/b"]):
+        raise ValueError("tree and monophone network disagree")
+    net = Network(mono.spec, len(parents), seed)
+    for key, dst in net.params.items():
+        src = mono.params[key]
+        dst[:] = src[parents] if key.startswith("head/") else src
+    for key, dst in net.stats.items():
+        dst[:] = mono.stats[key]
+    return net
