@@ -6,7 +6,7 @@ import re
 
 from ruasr.evaluation.metrics import cer, wer, edit_ops
 from ruasr.phonetics.g2p import normalize_text
-from .prepare import ROOT, SPLITS
+from .prepare import ROOT, SPLITS, ARMS
 
 
 def intervals(text):
@@ -48,8 +48,7 @@ def main():
     for ds in SPLITS:
         words = [w for r in items if r["dataset"] == ds for w in r["ref"].split()]
         print(ds, "dictionary coverage", sum(w in dictionary for w in words), len(words))
-    for arm,lex in [("base-44537","models/E04_Golos100_tri/lexicon.txt"),
-                    ("text-100000","experiments/E11/100000.txt")]:
+    for arm,lex in ARMS.items():
         with open(lex,encoding="utf8") as f:
             vocab = {line.split()[0] for line in f if line.strip()}
         folder = ROOT/arm
@@ -72,6 +71,16 @@ def main():
                   round(sum(h["proc"] for h in original)/sum(h["audio"] for h in original),3))
             if blind:
                 print("MFA",metrics(rows,blind,vocab & dictionary))
+                if ds == "dev_mic":
+                    single = [r for r in rows if len(r["ref"].split()) == 1]
+                    for system,outputs in (("Golos100",hyp),("MFA",blind)):
+                        hits = sum(" ".join(normalize_text(outputs.get(r["key"], ""))) == r["ref"]
+                                   for r in single)
+                        print(system, "single-word exact", hits, len(single))
+                if ds == "dev_general":
+                    rest = [r for r in rows if r["key"] != "clip0030"]
+                    print("excluding clip0030 WER",metrics(rest,hyp,vocab)["wer"],
+                          metrics(rest,blind,vocab & dictionary)["wer"])
 
 
 if __name__ == "__main__":

@@ -8,9 +8,24 @@ import zipfile
 import numpy as np
 
 from e16 import prepare, report
+from e16.quality import quiet_runs
 
 
 class TestE16(unittest.TestCase):
+    def test_quiet(self):
+        x = np.repeat([0., 1., 0., 1.], [4800, 1600, 4640, 160])
+        self.assertEqual(quiet_runs(x), [(0., .3)])
+
+    def test_lexicon_isolation(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(prepare, "ROOT", Path(d)):
+            path = Path(d, "lex")
+            path.write_text("да D A\n", encoding="utf8")
+            Path(d, "russian.dict").write_text("нет n\nда d\nда t\n<unk> spn\n", encoding="utf8")
+            with patch.object(prepare, "ARMS", {"base-2": path}):
+                prepare.dictionaries([dict(ref="нет")])
+            self.assertEqual(Path(d,"base.dict").read_text(encoding="utf8"),
+                             "да d\nда t\n<unk> spn\n")
+
     def test_blind(self):
         with tempfile.TemporaryDirectory() as d, patch.object(prepare, "ROOT", Path(d)):
             prepare.stage("clip0001", np.zeros(1600), "слово")

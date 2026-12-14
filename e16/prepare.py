@@ -1,5 +1,6 @@
 """Stage identical PCM for two separate MFA corpora. Run in ruasr's venv."""
 import gzip
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import shutil
@@ -15,6 +16,24 @@ ROOT = Path("experiments/E16")
 SOURCE = Path("E:/PID11/mfa-models-acoustic-russian_mfa-v3.1.0")
 DICTIONARY = SOURCE/"dictionary/russian/mfa/russian_mfa.dict"
 SPLITS = {"dev_mic":None, "dev_general":None, "dev_small":8}
+ARMS = {"base-44537":"models/E04_Golos100_tri/lexicon.txt",
+        "text-100000":"experiments/E11/100000.txt"}
+
+
+def dictionaries(rows):
+    keys = {"known": {w for r in rows for w in r["ref"].split()}}
+    for arm,path in ARMS.items():
+        with open(path, encoding="utf8") as f:
+            keys[arm.split("-")[0]] = {line.split()[0] for line in f if line.strip()}
+    with ExitStack() as stack, (ROOT/"russian.dict").open(encoding="utf8") as src:
+        outputs = {k:stack.enter_context((ROOT/(k+".dict")).open("w",encoding="utf8"))
+                   for k in keys}
+        for line in src:
+            if line.strip():
+                word = line.split()[0]
+                for k,vocab in keys.items():
+                    if word == "<unk>" or word in vocab:
+                        outputs[k].write(line)
 
 
 def verify(path):
@@ -55,6 +74,7 @@ def main():
         raise ValueError("unexpected files in audio-only directory")
     (ROOT/"items.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding="utf8")
     shutil.copyfile(DICTIONARY,ROOT/"russian.dict")
+    dictionaries(rows)
     with gzip.open("models/E04_Golos100_tri/lm.arpa.gz","rb") as src, (ROOT/"golos.arpa").open("wb") as dst:
         shutil.copyfileobj(src,dst)
     print(len(rows),round(sum(r["seconds"] for r in rows),2),checksum(DICTIONARY))
