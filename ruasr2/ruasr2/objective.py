@@ -1,0 +1,104 @@
+"""Frame-synchronous HMM acceptors and log-domain sequence training."""
+
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.special import logsumexp
+
+
+@dataclass
+class Graph:
+    pdf: np.ndarray
+    src: np.ndarray
+    dst: np.ndarray
+    weights: np.ndarray
+    initial: np.ndarray
+    final: np.ndarray
+
+
+def hmm(labels, starts, ends, links, size):
+    # A phone lasts Geometric(0.5) frames. A new phone costs log(size).
+    n = len(labels)
+    initial = np.full(n, -np.inf)
+    final = np.full(n, -np.inf)
+    initial[starts] = -np.log(size)
+    final[ends] = np.log(0.5)
+    src, dst = np.array([(i, i) for i in range(n)] + links).T
+    weights = np.full(len(src), np.log(0.5 / size))
+    weights[:n] = np.log(0.5)
+    return Graph(np.asarray(labels), src, dst, weights, initial, final)
+
+
+def phone_loop(size):
+    ids = list(range(size))
+    return hmm(ids, ids, ids, [(i, j) for i in ids for j in ids], size)
+
+
+def transcript(words, lex, size):
+    # Parallel pronunciation chains, with an optional silence at each word boundary.
+    labels, links = [0], []
+    prev = starts = [0]
+    for k, w in enumerate(words):
+        ends = []
+        for pron in lex[w]:
+            begin = len(labels)
+            labels.extend(pron)
+            links.extend((i, begin) for i in prev)
+            if k == 0:
+                starts = starts + [begin]
+            links.extend((i, i + 1) for i in range(begin, len(labels) - 1))
+            ends.append(len(labels) - 1)
+        links.extend((i, len(labels)) for i in ends)
+        prev = ends + [len(labels)]
+        labels.append(0)
+    return hmm(labels, starts, prev, links, size)
+
+
+def forward_backward(scores, graph):
+    """Return log Z and its derivative with respect to the frame scores."""
+    g = graph
+    emit = scores[:, g.pdf]
+    alpha = np.full(emit.shape, -np.inf)
+    alpha[0] = g.initial + emit[0]
+    for t in range(1, len(scores)):
+        np.logaddexp.at(alpha[t], g.dst, alpha[t - 1, g.src] + g.weights)
+        alpha[t] += emit[t]
+    z = logsumexp(alpha[-1] + g.final)
+    if not np.isfinite(z):
+        raise ValueError("no complete alignment, check duration and transcript")
+    beta = g.final
+    post = np.zeros_like(scores)
+    for t in reversed(range(len(scores))):
+        np.add.at(post[t], g.pdf, np.exp(alpha[t] + beta - z))
+        if t:
+            nxt = np.full_like(beta, -np.inf)
+            np.logaddexp.at(nxt, g.src, g.weights + (beta + emit[t])[g.dst])
+            beta = nxt
+    return z, post
+
+
+def lf_mmi(scores, numerator, denominator):
+    num, a = forward_backward(scores, numerator)
+    den, b = forward_backward(scores, denominator)
+    return (den - num) / len(scores), (b - a) / len(scores)
+
+
+def cross_entropy(scores, labels):
+    logp = scores - logsumexp(scores, axis=1, keepdims=True)
+    index = np.arange(len(scores)), labels
+    grad = np.exp(logp)
+    grad[index] -= 1
+    return -logp[index].mean(), grad / len(scores)
+
+
+def bootstrap(words, lex, frames):
+    # Use the first pronunciation if possible, otherwise the shortest feasible one.
+    parts = [lex[w][0] for w in words]
+    if sum(map(len, parts)) > frames:
+        parts = [min(lex[w], key=len) for w in words]
+    ids = [p for seq in parts for p in seq]
+    if len(ids) > frames:
+        raise ValueError("fewer output frames than mandatory phones")
+    if frames >= len(ids) + 2:
+        ids = [0] + ids + [0]
+    return np.asarray(ids)[np.arange(frames) * len(ids) // frames]

@@ -1,0 +1,159 @@
+"""Deterministic minibatches, atomic optimizer snapshots and model export."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+
+from .evaluate import audio, corpus
+from .g2p import normalize_text
+from .graph import export, lexicon
+from .network import Network
+from .objective import bootstrap, cross_entropy, lf_mmi, phone_loop, transcript
+from .package import digest, validate
+from .runtime import MFCC
+
+
+def update(net, gradients, state, step, lr, cfg):
+    norm = np.sqrt(sum(np.sum(g * g) for g in gradients.values()))
+    if not np.isfinite(norm):
+        raise ValueError("non-finite gradient")
+    factor = min(1.0, cfg["clip_norm"] / max(norm, 1e-12))
+    for k, g in gradients.items():
+        g *= factor
+        if cfg["optimizer"] == "adam":
+            m, v = state["m/" + k], state["v/" + k]
+            m += 0.1 * (g - m)
+            v += 0.001 * (g * g - v)
+            g = (m / (1 - 0.9**step)) / (np.sqrt(v / (1 - 0.999**step)) + 1e-8)
+        net.params[k] -= lr * g
+
+
+def save(path, net, state, signature, step):
+    tmp = path.with_suffix(".tmp")
+    with tmp.open("wb") as f:
+        np.savez(f, step=step, signature=signature, **net.params, **net.stats, **state)
+    tmp.replace(path)
+
+
+def train(config, resume=False):
+    base = Path(config).resolve().parent
+    cfg = json.loads(Path(config).read_text(encoding="utf-8-sig"))
+    run = base / cfg["run"]
+    data = base / cfg["data"]
+    items = corpus(data)
+    sentences = [normalize_text(ref) for _, ref, _ in items]
+    if not all(sentences):
+        raise ValueError("empty training transcript")
+    phones, lex = lexicon(sentences, base / cfg["lexicon"] if cfg["lexicon"] else None)
+    stages = [stage for stage in cfg["schedule"] for _ in range(stage["epochs"])]
+    batch = cfg["batch_size"]
+    if (
+        batch < 1
+        or cfg["checkpoint_batches"] < 1
+        or cfg["clip_norm"] <= 0
+        or cfg["optimizer"] not in ("sgd", "adam")
+        or not stages
+        or any(s["objective"] not in ("ce", "lf_mmi") or s["lr"] <= 0 for s in stages)
+    ):
+        raise ValueError("invalid training configuration")
+    decoder = cfg["decoder"]
+    if (
+        decoder["beam"] <= 0
+        or decoder["max_active"] < 1
+        or min(decoder["lm_scale"], decoder["word_cost"]) < 0
+    ):
+        raise ValueError("invalid decoder configuration")
+    checkpoint = run / "checkpoint.npz"
+    if not resume and run.exists() and any(run.iterdir()):
+        raise FileExistsError("nonempty run directory, choose a new run or --resume")
+    net = Network(cfg["network"], len(phones), cfg["seed"])
+    signature = hashlib.sha256(
+        json.dumps([cfg, phones, lex, sentences], sort_keys=True).encode()
+    )
+    if cfg["initial_model"]:
+        initial = base / cfg["initial_model"]
+        manifest = validate(initial, True)
+        meta = json.loads((initial / "model.json").read_text())
+        if (
+            manifest["family"] != "monophone-tdnnf"
+            or manifest["phones"][1:] != phones
+            or meta["network"] != net.spec
+        ):
+            raise ValueError("incompatible training network or phone mapping")
+        signature.update(manifest["files"]["weights.npz"]["sha256"].encode())
+        with np.load(initial / "weights.npz") as weights:
+            net.load(weights)
+    for uid, _, path in items:
+        signature.update(json.dumps([uid, digest(path)]).encode())
+    signature = signature.hexdigest()
+    run.mkdir(parents=True, exist_ok=True)
+    state = {}
+    if cfg["optimizer"] == "adam":
+        state = {
+            prefix + k: np.zeros_like(v)
+            for prefix in ("m/", "v/")
+            for k, v in net.params.items()
+        }
+    step = 0
+    if resume:
+        with np.load(checkpoint) as last:
+            if str(last["signature"]) != signature:
+                raise ValueError("configuration, corpus or mapping changed")
+            net.load(last)
+            step = int(last["step"])
+            for k in state:
+                state[k][:] = last[k]
+    else:
+        save(checkpoint, net, state, signature, step)
+    front = MFCC()
+    den = phone_loop(len(phones))
+    batches = (len(items) + batch - 1) // batch
+    for epoch, stage in enumerate(stages):
+        if step >= (epoch + 1) * batches:
+            continue
+        order = np.random.default_rng(cfg["seed"] + epoch).permutation(len(items))
+        for b in range(step - epoch * batches, batches):
+            ids = order[b * batch : (b + 1) * batch]
+            grad = {k: np.zeros_like(v) for k, v in net.params.items()}
+            loss = 0.0
+            for i in ids:
+                uid, _, path = items[i]
+                x = audio(path)
+                if len(x) < 400:
+                    raise ValueError("short recording " + uid)
+                scores, tape = net.forward(front(x.astype("f")), update=True)
+                words = sentences[i]
+                if stage["objective"] == "ce":
+                    value, dy = cross_entropy(
+                        scores, bootstrap(words, lex, len(scores))
+                    )
+                else:
+                    value, dy = lf_mmi(scores, transcript(words, lex, len(phones)), den)
+                loss += value / len(ids)
+                for k, v in net.backward(tape, dy).items():
+                    grad[k] += v / len(ids)
+            step += 1
+            update(net, grad, state, step, stage["lr"], cfg)
+            if step % cfg["checkpoint_batches"] == 0 or b + 1 == batches:
+                save(checkpoint, net, state, signature, step)
+                print(
+                    "epoch",
+                    epoch + 1,
+                    "step",
+                    step,
+                    stage["objective"],
+                    "batch loss",
+                    round(loss, 6),
+                    flush=True,
+                )
+    target = run / "model"
+    if target.exists():
+        validate(target, True)
+    else:
+        pending = run / "export.tmp"
+        export(pending, net, phones, lex, sentences, decoder)
+        validate(pending, True)
+        pending.rename(target)
+    return target
