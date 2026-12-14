@@ -6,7 +6,7 @@ import numpy as np
 from numba import njit
 from scipy.special import logsumexp
 
-from .context import contexts
+from .context import contexts, lookup
 
 
 @dataclass
@@ -70,7 +70,7 @@ def phone_loop(size, phone_lm=None):
     return hmm(ids, ids, ids, [(i, j) for i in ids for j in ids], size, phone_lm)
 
 
-def transcript(words, lex, size, phone_lm=None):
+def transcript(words, lex, size, phone_lm=None, tree=None):
     # Parallel pronunciation chains, with an optional silence at each word boundary.
     labels, links = [0], []
     keys = [(-1, 0, -1)]
@@ -92,6 +92,8 @@ def transcript(words, lex, size, phone_lm=None):
         keys.append((-1, 0, -1))
     graph = hmm(labels, starts, prev, links, size, phone_lm)
     graph.contexts = tuple(keys)
+    if tree is not None:
+        graph.pdf = np.asarray([lookup(tree, key) for key in keys], dtype=np.int32)
     return graph
 
 
