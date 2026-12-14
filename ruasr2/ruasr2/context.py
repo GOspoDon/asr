@@ -112,3 +112,17 @@ def lookup(tree, context):
     while "pdf" not in node:
         node = node["yes" if context[node["side"]] in node["group"] else "no"]
     return node["pdf"]
+
+
+def accumulate_alignment(stats, graph, path, frames):
+    """Accumulate one feature vector per network output frame in its context."""
+    x = np.asarray(frames, dtype=np.float64)
+    path = np.asarray(path)
+    if (graph.contexts is None or x.ndim != 2 or path.ndim != 1
+            or len(path) != len(x) or not np.issubdtype(path.dtype, np.integer)
+            or np.any(path < 0) or np.any(path >= len(graph.contexts))):
+        raise ValueError("invalid state alignment or feature matrix")
+    for state in np.unique(path):
+        key = graph.contexts[state]
+        value = Stats.from_frames(x[path == state])
+        stats[key] = stats[key] + value if key in stats else value
