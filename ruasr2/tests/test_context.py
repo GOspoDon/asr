@@ -58,3 +58,34 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(sum(s.count for s in stats.values()), 6)
         np.testing.assert_array_equal(stats[(-1, 1, 2)].total, [2, 4])
         np.testing.assert_array_equal(stats[(2, 1, -1)].total, [10, 12])
+
+
+    def test_context_objective(self):
+        from ruasr2.context import initialize_network, pdf_parents
+        from ruasr2.network import Network
+        from ruasr2.objective import context_loop, transcript, lf_mmi, forward_backward
+
+        lex = {"a": [[1, 2]], "b": [[2, 1]]}
+        tree = {"roots": [{"pdf": 0},
+                          {"side": 0, "group": [-1], "yes": {"pdf": 1},
+                           "no": {"pdf": 3}}, {"pdf": 2}], "pdf_count": 4}
+        mono = Network({"width": 4, "rank": 2, "strides": [1]}, 3, 42)
+        net = initialize_network(mono, tree, 43)
+        rng = np.random.default_rng(42)
+        x = rng.normal(size=(13, 40))
+        scores = net.forward(x, frozen=True)[0]
+        np.testing.assert_allclose(scores, mono.forward(x, frozen=True)[0][:, pdf_parents(tree)])
+        num = transcript(["a", "b"], lex, 3, tree=tree)
+        den = context_loop(lex, 3, tree)
+        for g in (num, den):
+            z, post = forward_backward(scores, g)
+            self.assertTrue(np.isfinite(z))
+            np.testing.assert_allclose(post.sum(axis=1), 1, atol=1e-12)
+        loss, grad = lf_mmi(scores, num, den)
+        self.assertGreaterEqual(loss, -1e-12)
+        for t, p in np.ndindex(scores.shape):
+            delta = np.zeros_like(scores)
+            delta[t, p] = 1e-6
+            numerical = (lf_mmi(scores + delta, num, den)[0]
+                         - lf_mmi(scores - delta, num, den)[0]) / 2e-6
+            self.assertAlmostEqual(numerical, grad[t, p], places=7)
