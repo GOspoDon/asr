@@ -69,7 +69,12 @@ def run():
             modes.add_argument(
                 "--phone-loop",
                 action="store_true",
-                help="independent monophone decoding",
+                help="independent phone decoding with the native model topology",
+            )
+            modes.add_argument(
+                "--context-loop",
+                action="store_true",
+                help="use the same lexical context restrictions for mono and tied models",
             )
             modes.add_argument(
                 "--align", action="store_true", help="forced alignment statistics only"
@@ -115,7 +120,7 @@ def run():
             from .evaluate import alignment_stats
 
             return alignment_stats(model, args.data, args.out)
-        return evaluate(model, args.data, args.out, args.phone_loop)
+        return evaluate(model, args.data, args.out, "context" if args.context_loop else args.phone_loop)
     stream = Stream(model, args.endpoint)
     if args.cmd == "live":
         # Fault in graph pages and warm the JIT before starting PortAudio.

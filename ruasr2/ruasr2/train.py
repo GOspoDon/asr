@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .context import accumulate_alignment, fit_tree, initialize_network
 from .evaluate import audio, corpus
 from .g2p import normalize_text
 from .graph import export, lexicon
@@ -15,6 +16,8 @@ from .objective import (
     anchored_labels,
     bootstrap,
     cross_entropy,
+    context_loop,
+    estimate_phone_bigram,
     lf_mmi,
     phone_loop,
     transcript,
@@ -122,6 +125,38 @@ def train(config, resume=False):
         signature.update(manifest["files"]["weights.npz"]["sha256"].encode())
         with np.load(initial / "weights.npz") as weights:
             net.load(weights)
+    tree = None
+    context_cfg = cfg.get("context")
+    if context_cfg is not None:
+        if not cfg["initial_model"]:
+            raise ValueError("context training requires a monophone initial_model")
+        cache = run / "tree.json"
+        if resume and cache.is_file():
+            tree = json.loads(cache.read_text())
+        else:
+            front = MFCC()
+            stats = {}
+            for (_, _, path), words in zip(items, sentences):
+                x = audio(path)
+                features = front(x.astype("f"))
+                scores, _ = net.forward(features, frozen=True)
+                graph, alignment = anchored_labels(
+                    scores, x, words, lex, context_cfg.get("anchor_width", 1.5),
+                    True, return_states=True
+                )
+                accumulate_alignment(stats, graph, alignment, features[::3])
+            tree = fit_tree(stats, len(phones),
+                            max_pdfs=context_cfg.get("max_pdfs", 500),
+                            min_frames=context_cfg.get("min_frames", 100),
+                            groups=[[phones.index(p) for p in group if p in phones]
+                                    for group in context_cfg.get("groups", [])])
+            run.mkdir(parents=True, exist_ok=True)
+            tmp = cache.with_suffix(".tmp")
+            tmp.write_text(json.dumps(tree))
+            tmp.replace(cache)
+        net = initialize_network(net, tree, cfg["seed"])
+        signature.update(json.dumps(tree, sort_keys=True).encode())
+        print("context pdfs", tree["pdf_count"], flush=True)
     for uid, _, path in items:
         signature.update(json.dumps([uid, digest(path)]).encode())
     signature = signature.hexdigest()
@@ -145,14 +180,25 @@ def train(config, resume=False):
     else:
         save(checkpoint, net, state, signature, step)
     front = MFCC()
-    den = phone_loop(len(phones))
+    lm_kind = cfg.get("phone_lm", "uniform")
+    if lm_kind not in ("uniform", "bigram"):
+        raise ValueError("phone_lm must be uniform or bigram")
+    phone_lm = (
+        estimate_phone_bigram(sentences, lex, len(phones),
+                              cfg.get("phone_lm_smoothing", 1.0))
+        if lm_kind == "bigram" else None
+    )
+    den = (phone_loop(len(phones), phone_lm) if tree is None else
+           context_loop(lex, len(phones), tree, phone_lm))
     batches = (len(items) + batch - 1) // batch
     log = run / "training.jsonl"
     if resume and log.exists():
         records = log.read_text().splitlines()
         log.write_text("".join(line + "\n" for line in records[:step]))
     for epoch, (stage, local_epoch) in enumerate(stages):
-        if step >= (epoch + 1) * batches:
+        # A checkpoint can precede the atomic export at the same step.
+        # On equality the batch range is empty but the snapshot is still due.
+        if step > (epoch + 1) * batches:
             continue
         order = np.random.default_rng(cfg["seed"] + epoch).permutation(len(items))
         refine = local_epoch >= stage.get("realign_from", stage["epochs"] + 1)
@@ -175,7 +221,12 @@ def train(config, resume=False):
                 frames += len(scores)
                 words = sentences[i]
                 if stage["objective"] == "ce":
-                    if stage.get("anchor_width", 0) > 0:
+                    if tree is not None and stage.get("anchor_width", 0) > 0:
+                        labels = anchored_labels(scores, x, words, lex, stage["anchor_width"],
+                                                 refine, tree=tree, phone_lm=phone_lm)
+                    elif tree is not None:
+                        labels, _ = viterbi(scores, transcript(words, lex, len(phones), phone_lm, tree))
+                    elif stage.get("anchor_width", 0) > 0:
                         labels = anchored_labels(
                             scores, x, words, lex, stage["anchor_width"], refine
                         )
@@ -185,7 +236,9 @@ def train(config, resume=False):
                         labels = bootstrap(words, lex, len(scores))
                     value, dy = cross_entropy(scores, labels)
                 else:
-                    value, dy = lf_mmi(scores, transcript(words, lex, len(phones)), den)
+                    value, dy = lf_mmi(
+                        scores, transcript(words, lex, len(phones), phone_lm, tree), den
+                    )
                 loss += value / len(ids)
                 for k, v in net.backward(tape, dy).items():
                     grad[k] += v / len(ids)
@@ -214,12 +267,22 @@ def train(config, resume=False):
                     round(loss, 6),
                     flush=True,
                 )
+        if (epoch + 1 < len(stages) and stages[epoch+1][0]["objective"] != stage["objective"]
+                and cfg.get("export_stages")):
+            snapshot = run / f"epoch-{epoch+1}"
+            if snapshot.exists():
+                validate(snapshot, True)
+            else:
+                pending = run / "stage.tmp"
+                export(pending, net, phones, lex, sentences, decoder, tree)
+                validate(pending, True)
+                pending.rename(snapshot)
     target = run / "model"
     if target.exists():
         validate(target, True)
     else:
         pending = run / "export.tmp"
-        export(pending, net, phones, lex, sentences, decoder)
+        export(pending, net, phones, lex, sentences, decoder, tree)
         validate(pending, True)
         pending.rename(target)
     return target

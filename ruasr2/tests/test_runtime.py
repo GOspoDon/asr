@@ -12,7 +12,6 @@ from ruasr2 import MFCC
 
 class Tests(unittest.TestCase):
     def test_microphone_callback(self):
-        import sounddevice as sd
         from ruasr2.__main__ import blocks
 
         audio = bytes(3200)
@@ -29,7 +28,7 @@ class Tests(unittest.TestCase):
             def __exit__(self, *exc):
                 self.active = False
 
-        with patch.object(sd, "RawInputStream", FakeInput):
+        with patch.dict("sys.modules", {"sounddevice": SimpleNamespace(RawInputStream=FakeInput)}):
             source = blocks(SimpleNamespace(cmd="live", device=None))
             self.assertEqual(next(source), audio)
             source.close()

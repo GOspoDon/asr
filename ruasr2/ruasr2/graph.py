@@ -6,6 +6,7 @@ from math import log, log10
 
 import numpy as np
 
+from .context import contexts, lookup, pdf_parents
 from .g2p import SIL, g2p_word
 from .package import seal
 
@@ -62,7 +63,7 @@ def bigram(sentences, path):
     return unigram, explicit, backoff
 
 
-def export(path, net, phones, lex, sentences, decoder):
+def export(path, net, phones, lex, sentences, decoder, tree=None):
     path.mkdir(parents=True, exist_ok=True)
     words = sorted(lex)
     unigrams, explicit, bow = bigram(sentences, path / "lm.arpa")
@@ -91,31 +92,60 @@ def export(path, net, phones, lex, sentences, decoder):
     def arc(src, dst, tid=0, word=0, cost=0.0):
         arcs[src].append((tid, word, cost, dst))
 
-    entry = {}
-    for w in words:
-        entry[w] = state()
-        for seq in lex[w]:
-            src = state()
-            arc(entry[w], src, cost=log(len(lex[w])))
-            for j, p in enumerate(seq):
-                end = j == len(seq) - 1
-                dst = ids[w] if end else state()
-                arc(src, src, 2 * p + 1, cost=log(2))
-                arc(src, dst, 2 * p + 2, ids[w] if end else 0, log(2))
-                src = dst
+    # Share pronunciation prefixes within each LM history. The fallback
+    # trie is shared across histories; explicit continuations have their
+    # own sparse tries. Push the cheapest reachable word cost to each
+    # prefix. Differences telescope, including pronunciation penalties.
     scale = decoder["lm_scale"]
     for w, src in {"<s>": 0, **ids}.items():
         arc(src, src, 2, cost=log(2))
         arc(src, fallback, cost=-scale * log(bow[w]))
-    # For seen pairs the direct probability dominates the backed-off route.
+
     for src, row in [(fallback, unigrams)] + [
         (ids.get(w, 0), r) for w, r in explicit.items()
     ]:
+        # A node represents a consumed prefix, not an emitting state.
+        children = {}
+        potential = {}
+        terminals = []
+        root = state()
+        arc(src, root)
         for w, p in row.items():
             if w == "</s>":
                 final[src] = -scale * log(p)
-            else:
-                arc(src, entry[w], cost=-scale * log(p) + decoder["word_cost"])
+                continue
+            cost = -scale * log(p) + decoder["word_cost"] + log(len(lex[w]))
+            for seq in lex[w]:
+                node = root
+                labels = seq if tree is None else [lookup(tree, k) for k in contexts(seq)]
+                for phone in labels:
+                    key = (node, phone)
+                    if key not in children:
+                        emit, end = state(), state()
+                        children[key] = end
+                        potential[end] = np.inf
+                        arc(node, emit)
+                        arc(emit, emit, 2 * phone + 1, cost=log(2))
+                        arc(emit, end, 2 * phone + 2, cost=log(2))
+                    node = children[key]
+                    potential[node] = min(potential[node], cost)
+                terminals.append((node, ids[w], cost))
+        # If every word costs more than the beam, silence alone survives
+        # the initial epsilon closure. Defer the common excess by one
+        # phone so the first acoustic observation can compete with silence.
+        cheapest = min((c for _, _, c in terminals), default=0.0)
+        if cheapest >= decoder["beam"]:
+            excess = cheapest - 0.5 * decoder["beam"]
+            for (parent, _), end in children.items():
+                if parent == root:
+                    potential[end] -= excess
+        potential[root] = 0.0
+        for node in potential:
+            for i, (_, _, _, emit) in enumerate(arcs[node]):
+                end = arcs[emit][1][3]
+                arcs[node][i] = (0, 0, potential[end] - potential[node], emit)
+        for node, wid, cost in terminals:
+            arc(node, wid, word=wid, cost=cost - potential[node])
     offsets = np.cumsum([0] + [len(a) for a in arcs], dtype=np.int32)
     matrix = np.zeros((offsets[-1], 4), np.int32)
     for i, edges in enumerate(arcs):
@@ -124,11 +154,12 @@ def export(path, net, phones, lex, sentences, decoder):
     np.save(path / "arcs.npy", matrix)
     np.save(path / "offsets.npy", offsets)
     np.save(path / "final.npy", np.float32(final))
-    pdf = np.repeat(np.arange(len(phones), dtype=np.int32), 2)
+    parents = np.arange(len(phones), dtype=np.int32) if tree is None else pdf_parents(tree)
+    pdf = np.repeat(np.arange(len(parents), dtype=np.int32), 2)
     np.savez(
         path / "transition.npz",
         pdf=np.r_[np.int32(-1), pdf],
-        phone=np.r_[np.int32(0), pdf + 1],
+        phone=np.r_[np.int32(0), np.repeat(parents + 1, 2)],
     )
     cfg = {
         "frame-subsampling-factor": "3",
@@ -145,4 +176,10 @@ def export(path, net, phones, lex, sentences, decoder):
         path / "weights.npz",
         **{k: v.astype("f") for k, v in {**net.params, **net.stats}.items()},
     )
-    seal(path, "monophone-tdnnf", ["<eps>"] + phones, ("lexicon.txt", "lm.arpa"))
+    extras = ("lexicon.txt", "lm.arpa")
+    family = "monophone-tdnnf"
+    if tree is not None:
+        (path / "tree.json").write_text(json.dumps(tree), encoding="utf8")
+        extras += ("tree.json",)
+        family = "context-tdnnf"
+    seal(path, family, ["<eps>"] + phones, extras)

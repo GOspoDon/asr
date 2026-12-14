@@ -9,7 +9,8 @@ import numpy as np
 import soundfile as sf
 
 from .g2p import g2p_word, normalize_text
-from .objective import phone_loop, transcript, viterbi
+from .objective import context_loop, phone_loop, transcript, viterbi
+from .context import pdf_parents
 
 
 def audio(path):
@@ -108,6 +109,19 @@ def summary(rows):
     )
 
 
+def context_metadata(model):
+    names = model.manifest["phones"][1:]
+    lex = defaultdict(list)
+    for line in (model.directory / "lexicon.txt").read_text(encoding="utf8").splitlines():
+        word, *seq = line.split()
+        lex[word].append([names.index(p) for p in seq])
+    if model.manifest["family"] == "monophone-tdnnf":
+        tree = {"roots": [{"pdf": i} for i in range(len(names))], "pdf_count": len(names)}
+    else:
+        tree = json.loads((model.directory / "tree.json").read_text(encoding="utf8"))
+    return names, lex, tree
+
+
 def evaluate(model, folder, out=None, loop=False):
     from . import Stream
 
@@ -123,10 +137,17 @@ def evaluate(model, folder, out=None, loop=False):
     stream = Stream(model, False, bool(refs))
     vocab = set(model.words.values())
     if loop:
-        if model.manifest["family"] != "monophone-tdnnf":
-            raise ValueError("phone loop requires a monophone model")
-        graph = phone_loop(model.manifest["pdfs"])
+        family = model.manifest["family"]
         names = model.manifest["phones"][1:]
+        if family == "context-tdnnf" or (family == "monophone-tdnnf" and loop == "context"):
+            names, lex, tree = context_metadata(model)
+            graph = context_loop(lex, len(names), tree)
+            parents = pdf_parents(tree)
+        elif family == "monophone-tdnnf":
+            graph = phone_loop(model.manifest["pdfs"])
+            parents = np.arange(len(names))
+        else:
+            raise ValueError("phone loop requires an independently trained model")
     counts = np.zeros(4, int)
     phone_count = loop_count = 0
     pe = pn = 0
@@ -158,7 +179,7 @@ def evaluate(model, folder, out=None, loop=False):
         if loop and len(x) >= 400:
             scores = model.acoustic_scores(x)
             labels, starts = viterbi(scores, graph)
-            predicted = [names[i] for i in labels[starts] if i]
+            predicted = [names[i] for i in parents[labels[starts]] if i]
             rows[-1]["loop"] = predicted
             if not refs:
                 parts = [g2p_word(w) for w in normalize_text(ref)]
@@ -200,8 +221,9 @@ def evaluate(model, folder, out=None, loop=False):
 
 def alignment_stats(model, folder, out=None):
     """Measure forced occupancy and unconstrained PDF winners separately."""
-    if model.manifest["family"] != "monophone-tdnnf":
-        raise ValueError("alignment requires a monophone model")
+    family = model.manifest["family"]
+    if family not in ("monophone-tdnnf", "context-tdnnf"):
+        raise ValueError("alignment requires an independently trained model")
     names = model.manifest["phones"][1:]
     lex = defaultdict(list)
     for line in (
@@ -209,7 +231,11 @@ def alignment_stats(model, folder, out=None):
     ):
         word, *seq = line.split()
         lex[word].append([names.index(p) for p in seq])
-    occupancy = np.zeros(len(names), int)
+    tree = None
+    if family == "context-tdnnf":
+        names, lex, tree = context_metadata(model)
+    parents = pdf_parents(tree) if tree is not None else np.arange(len(names))
+    occupancy = np.zeros(len(parents), int)
     winners = np.zeros_like(occupancy)
     durations = {p: Counter() for p in names}
     failures = {}
@@ -220,20 +246,21 @@ def alignment_stats(model, folder, out=None):
             continue
         scores = model.acoustic_scores(x)
         try:
-            labels, starts = viterbi(scores, transcript(words, lex, len(names)))
+            labels, starts = viterbi(scores, transcript(words, lex, len(names), tree=tree))
         except ValueError as exc:
             failures[key] = str(exc)
             continue
-        winners += np.bincount(scores.argmax(1), minlength=len(names))
-        occupancy += np.bincount(labels, minlength=len(names))
+        winners += np.bincount(scores.argmax(1), minlength=len(parents))
+        occupancy += np.bincount(labels, minlength=len(parents))
         lengths = np.diff(np.r_[np.flatnonzero(starts), len(labels)])
         for i, n in zip(labels[starts], lengths):
-            durations[names[i]][int(n)] += 1
+            durations[names[parents[i]]][int(n)] += 1
     result = {
         "failed": failures,
+        "pdf_phones": [names[i] for i in parents],
         "durations": durations,
-        "occupancy": dict(zip(names, occupancy.tolist())),
-        "winners": dict(zip(names, winners.tolist())),
+        "occupancy": dict(zip(map(str, range(len(parents))) if tree is not None else names, occupancy.tolist())),
+        "winners": dict(zip(map(str, range(len(parents))) if tree is not None else names, winners.tolist())),
     }
     if out:
         Path(out).write_text(json.dumps(result, ensure_ascii=False), encoding="utf8")
