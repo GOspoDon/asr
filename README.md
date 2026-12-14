@@ -39,6 +39,10 @@ pip install -r requirements.txt     # numpy; scipy (желательно); sound
 # Linux, микрофон:  sudo apt install libportaudio2
 ```
 
+## E12. [Ночное обучение на VoxForge Russian](docs/E12.md)
+
+Запуск и продолжение через `python -m e12.run --resume`. Лог `experiments/E12/night.log`, автоматический отчёт `experiments/E12/report.md`. Модели предыдущих этапов остаются без изменений.
+
 ## E11. [Общеречевая LM и расширение словаря](docs/E11.md)
 
 Девять вариантов сравнивают исходную Golos LM, собственную триграмму Tatoeba + UD Russian-Taiga и их интерполяцию при 44 537, 50 000 и 100 000 словоформ. Акустика Golos100 tri, G2P v1 и поиск E06 фиксированы. [Источники и контрольные суммы](docs/E11_sources.json). Подготовка и результаты приведены в отчёте. Исходный пакет и настройки по умолчанию сохранены.
