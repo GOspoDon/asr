@@ -91,31 +91,41 @@ def export(path, net, phones, lex, sentences, decoder):
     def arc(src, dst, tid=0, word=0, cost=0.0):
         arcs[src].append((tid, word, cost, dst))
 
-    entry = {}
-    for w in words:
-        entry[w] = state()
-        for seq in lex[w]:
-            src = state()
-            arc(entry[w], src, cost=log(len(lex[w])))
-            for j, p in enumerate(seq):
-                end = j == len(seq) - 1
-                dst = ids[w] if end else state()
-                arc(src, src, 2 * p + 1, cost=log(2))
-                arc(src, dst, 2 * p + 2, ids[w] if end else 0, log(2))
-                src = dst
+    # Share pronunciation prefixes within each LM history. The fallback
+    # trie is shared across histories; explicit continuations have their
+    # own sparse tries. Word costs are paid only at pronunciation exit.
     scale = decoder["lm_scale"]
     for w, src in {"<s>": 0, **ids}.items():
         arc(src, src, 2, cost=log(2))
         arc(src, fallback, cost=-scale * log(bow[w]))
-    # For seen pairs the direct probability dominates the backed-off route.
+
     for src, row in [(fallback, unigrams)] + [
         (ids.get(w, 0), r) for w, r in explicit.items()
     ]:
+        # A node represents a consumed prefix, not an emitting state.
+        children = {}
+        terminals = []
+        root = state()
+        arc(src, root)
         for w, p in row.items():
             if w == "</s>":
                 final[src] = -scale * log(p)
-            else:
-                arc(src, entry[w], cost=-scale * log(p) + decoder["word_cost"])
+                continue
+            cost = -scale * log(p) + decoder["word_cost"] + log(len(lex[w]))
+            for seq in lex[w]:
+                node = root
+                for phone in seq:
+                    key = (node, phone)
+                    if key not in children:
+                        emit, end = state(), state()
+                        children[key] = end
+                        arc(node, emit)
+                        arc(emit, emit, 2 * phone + 1, cost=log(2))
+                        arc(emit, end, 2 * phone + 2, cost=log(2))
+                    node = children[key]
+                terminals.append((node, ids[w], cost))
+        for node, wid, cost in terminals:
+            arc(node, wid, word=wid, cost=cost)
     offsets = np.cumsum([0] + [len(a) for a in arcs], dtype=np.int32)
     matrix = np.zeros((offsets[-1], 4), np.int32)
     for i, edges in enumerate(arcs):
