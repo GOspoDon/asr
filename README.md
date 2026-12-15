@@ -13,15 +13,13 @@
 | Направление разработки | Техническая документация |
 |---|---|
 | Математические модели, архитектура и результаты | [Общий отчёт](docs/DEVELOPMENT.md) |
-| Исходная акустика и обучение | [Базовая модель](docs/BASELINE.md) |
-| Контекстно-зависимая акустика | [Трифоны и state tying](docs/triphones.md) |
-| Масштабирование | [Подготовка Golos и обучение](docs/E04.md) |
-| Потоковый поиск | [Декодер](docs/decoder.md), [LM lookahead](docs/E06.md) |
-| Фонетическое представление | [Варианты произношений](docs/E07.md), [G2P v2](docs/E08.md), [согласованное сравнение](docs/E09.md) |
-| Языковая модель и словарь | [Триграммы и интерполяция](docs/E11.md) |
-| Дополнительная акустика | [VoxForge Russian](docs/E12.md) |
-| Надёжность и диктовка | [Стабилизация](docs/E10.md) |
-| Микрофон, тишина и паузы | [Захват](docs/E05-mic.md), [диагностика](docs/E13.md), [пустой путь](docs/E14.md) |
+| Архитектура и форматы модели | [Архитектура](docs/architecture.md), [форматы](docs/formats.md) |
+| Подготовка данных и монофонное обучение | [Golos](docs/golos.md) |
+| Контекстная акустика | [Трифоны и state tying](docs/triphones.md) |
+| Потоковый поиск | [Декодер](docs/decoder.md) |
+| Источники текстов для языковой модели | [Лицензии и контрольные суммы](docs/E11_sources.json) |
+| Независимая реализация ruasr2 | [Документация](ruasr2/README.md) |
+
 
 ## Работа с моделями и словарём
 
@@ -43,7 +41,7 @@ python -m ruasr evaluate --model models/E04_Golos100_tri --decoder e06 --data da
 `model.recognizer(mode="e06")` или передайте `model.decoder_cfg.preset("e06")` с индивидуальными параметрами.
 
 Реальное время, локально на CPU, GMM-HMM, MFCC (13 + Δ + ΔΔ = 39), N-граммная ЯМ + G2P, микрофон / файлы / обучение.
-[Архитектура](docs/architecture.md) · [Форматы](docs/formats.md) · [План](docs/ROADMAP.md) · [Проверки](docs/BASELINE.md)
+[Архитектура](docs/architecture.md) · [Форматы](docs/formats.md) · [Отчёт](docs/DEVELOPMENT.md#11-надёжность-и-проверка-реализации)
 
 Основной цикл использует Kaldi data directory, NPY с индексом TSV, акустику NPZ и ARPA. Старые .mfc и hmmdefs в основной CLI не принимаются. Для WAV достаточно штатного PCM-ридера. Для FLAC и Opus нужен soundfile с подходящими кодеками или FFmpeg в PATH.
 
@@ -52,13 +50,13 @@ pip install -r requirements.txt     # numpy; scipy (желательно); sound
 # Linux, микрофон:  sudo apt install libportaudio2
 ```
 
-## [Обучение акустической модели на VoxForge Russian](docs/E12.md)
+## Обучение акустической модели на VoxForge Russian
 
-Запуск и продолжение через `python -m e12.run --resume`. Лог `experiments/E12/night.log`, автоматический отчёт `experiments/E12/report.md`. Исходные акустические модели остаются без изменений.
+Для запуска и продолжения обучения используется `python -m e12.run --resume`. Исходные акустические модели остаются без изменений.
 
-## [Общеречевая LM и расширение словаря](docs/E11.md)
+## Общеречевая LM и расширение словаря
 
-Девять вариантов сравнивают исходную Golos LM, собственную триграмму Tatoeba + UD Russian-Taiga и их интерполяцию при 44 537, 50 000 и 100 000 словоформ. Акустика Golos100 tri, G2P v1 и поиск E06 фиксированы. [Источники и контрольные суммы](docs/E11_sources.json). Подготовка и результаты приведены в отчёте. Исходный пакет и настройки по умолчанию сохранены.
+Девять вариантов сравнивают исходную Golos LM, собственную триграмму Tatoeba + UD Russian-Taiga и их интерполяцию при 44 537, 50 000 и 100 000 словоформ. Акустика Golos100 tri, G2P v1 и поиск E06 фиксированы. [Источники и контрольные суммы](docs/E11_sources.json). Результаты сравнения приведены в [отчёте](docs/DEVELOPMENT.md#8-языковое-моделирование-и-словарь). Исходный пакет и настройки по умолчанию сохранены.
 
 После подготовки локальных артефактов языковых моделей можно сравнить один файл без переупаковки модели.
 
@@ -68,7 +66,7 @@ python -m e11.recognize text 100000 speech.wav
 python -m e11.recognize mix 100000 speech.wav
 ```
 
-## [Стабилизация обучения и проверка диктовки](docs/E10.md)
+## Стабилизация обучения и проверка диктовки
 
 Для самостоятельной записи запустите `python -m e10.general --list`, затем `python -m e10.general --speaker s01`. Говорите после READY. Проверьте результат через `python -m e10.general --check`. Личные записи остаются в игнорируемом Git каталоге `data/dev_general`. Перед подбором словаря и обучением собственной LM используйте `python -m e10.filter_lm --text train.txt --out clean.txt` и проверьте состав источников.
 
@@ -85,7 +83,7 @@ python scripts/train_mono.py E00
 python scripts/train_mono.py E01
 ```
 
-Если Parquet уже есть в data/raw/golos10h, используйте `python scripts/prepare_golos.py --source data/raw/golos10h` вместо скачивания. См. [подробный протокол](docs/golos.md) и [результаты](docs/BASELINE.md).
+Если Parquet уже есть в data/raw/golos10h, используйте `python scripts/prepare_golos.py --source data/raw/golos10h` вместо скачивания. См. [подробный протокол](docs/golos.md) и [результаты обучения](docs/DEVELOPMENT.md#3-акустическая-модель-и-её-обучение).
 
 Продолжение после остановки и примеры отдельных стадий
 

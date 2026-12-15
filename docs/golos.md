@@ -1,4 +1,4 @@
-# Этап 2. Монофоны Golos
+# Подготовка Golos и обучение монофонной акустики
 
 ## Воспроизведение
 
@@ -60,4 +60,4 @@ python -m ruasr recognize --model models/mono_v1 data/raw/golos_wav/dev/golos-de
 - metrics.json и hypotheses.tsv содержат метрики и гипотезы на dev. Для E00 оценка последовательная, для E01 параллельная в 8 процессах. RTF вычисляется из времени работы распознавателей, включает конкуренцию за CPU при одновременном запуске. Для повторного замера E01 на тех же 32 записях, что E00, установите OPENBLAS_NUM_THREADS, MKL_NUM_THREADS и OMP_NUM_THREADS равными 1 и выполните `python -m ruasr evaluate --model models/mono_v1 --data data/dev_small --jobs 1 --out experiments/E01/dev_small.tsv --metrics experiments/E01/dev_small.json`.
 - В experiments рядом с каталогами запусков лежат промежуточные словари, LM и файлы <ID>_timings.jsonl с длительностью стадий каждого запуска. Пиковая память в training.jsonl относится к родительскому процессу. Данные и модели исключены из Git.
 
-Итоговые показатели и ограничения собраны в [BASELINE.md](BASELINE.md).
+Итоговые показатели и ограничения собраны в [техническом отчёте](DEVELOPMENT.md#3-акустическая-модель-и-её-обучение).
