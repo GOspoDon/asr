@@ -1,0 +1,1297 @@
+{
+  "version": 1,
+  "phones": [
+    "sil",
+    "a",
+    "o",
+    "u",
+    "e",
+    "i",
+    "y",
+    "b",
+    "v",
+    "g",
+    "d",
+    "z",
+    "k",
+    "l",
+    "m",
+    "n",
+    "p",
+    "r",
+    "s",
+    "t",
+    "f",
+    "h",
+    "bj",
+    "vj",
+    "gj",
+    "dj",
+    "zj",
+    "kj",
+    "lj",
+    "mj",
+    "nj",
+    "pj",
+    "rj",
+    "sj",
+    "tj",
+    "fj",
+    "hj",
+    "zh",
+    "sh",
+    "ts",
+    "ch",
+    "sch",
+    "j"
+  ],
+  "boundary": -1,
+  "questions": [
+    {
+      "side": "left",
+      "name": "boundary",
+      "ids": [
+        -1
+      ]
+    },
+    {
+      "side": "left",
+      "name": "silence",
+      "ids": [
+        0
+      ]
+    },
+    {
+      "side": "left",
+      "name": "vowel",
+      "ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "side": "left",
+      "name": "consonant",
+      "ids": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42
+      ]
+    },
+    {
+      "side": "left",
+      "name": "soft",
+      "ids": [
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        40,
+        41,
+        42
+      ]
+    },
+    {
+      "side": "left",
+      "name": "hard",
+      "ids": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        37,
+        38,
+        39
+      ]
+    },
+    {
+      "side": "left",
+      "name": "sonorant",
+      "ids": [
+        13,
+        14,
+        15,
+        17,
+        28,
+        29,
+        30,
+        32,
+        42
+      ]
+    },
+    {
+      "side": "left",
+      "name": "voiced",
+      "ids": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        17,
+        22,
+        23,
+        24,
+        25,
+        26,
+        28,
+        29,
+        30,
+        32,
+        37,
+        42
+      ]
+    },
+    {
+      "side": "left",
+      "name": "voiceless",
+      "ids": [
+        12,
+        16,
+        18,
+        19,
+        20,
+        21,
+        27,
+        31,
+        33,
+        34,
+        35,
+        36,
+        38,
+        39,
+        40,
+        41
+      ]
+    },
+    {
+      "side": "left",
+      "name": "bilabial",
+      "ids": [
+        7,
+        14,
+        16,
+        22,
+        29,
+        31
+      ]
+    },
+    {
+      "side": "left",
+      "name": "labiodental",
+      "ids": [
+        8,
+        20,
+        23,
+        35
+      ]
+    },
+    {
+      "side": "left",
+      "name": "dental_alveolar",
+      "ids": [
+        10,
+        11,
+        13,
+        15,
+        17,
+        18,
+        19,
+        25,
+        26,
+        28,
+        30,
+        32,
+        33,
+        34,
+        39
+      ]
+    },
+    {
+      "side": "left",
+      "name": "postalveolar",
+      "ids": [
+        37,
+        38,
+        40,
+        41
+      ]
+    },
+    {
+      "side": "left",
+      "name": "palatal",
+      "ids": [
+        42
+      ]
+    },
+    {
+      "side": "left",
+      "name": "velar",
+      "ids": [
+        9,
+        12,
+        21,
+        24,
+        27,
+        36
+      ]
+    },
+    {
+      "side": "left",
+      "name": "stop",
+      "ids": [
+        7,
+        9,
+        10,
+        12,
+        16,
+        19,
+        22,
+        24,
+        25,
+        27,
+        31,
+        34
+      ]
+    },
+    {
+      "side": "left",
+      "name": "fricative",
+      "ids": [
+        8,
+        11,
+        18,
+        20,
+        21,
+        23,
+        26,
+        33,
+        35,
+        36,
+        37,
+        38,
+        41
+      ]
+    },
+    {
+      "side": "left",
+      "name": "affricate",
+      "ids": [
+        39,
+        40
+      ]
+    },
+    {
+      "side": "left",
+      "name": "nasal",
+      "ids": [
+        14,
+        15,
+        29,
+        30
+      ]
+    },
+    {
+      "side": "left",
+      "name": "lateral",
+      "ids": [
+        13,
+        28
+      ]
+    },
+    {
+      "side": "left",
+      "name": "trill",
+      "ids": [
+        17,
+        32
+      ]
+    },
+    {
+      "side": "left",
+      "name": "glide",
+      "ids": [
+        42
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_a",
+      "ids": [
+        1
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_o",
+      "ids": [
+        2
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_u",
+      "ids": [
+        3
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_e",
+      "ids": [
+        4
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_i",
+      "ids": [
+        5
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_y",
+      "ids": [
+        6
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_b",
+      "ids": [
+        7
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_v",
+      "ids": [
+        8
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_g",
+      "ids": [
+        9
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_d",
+      "ids": [
+        10
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_z",
+      "ids": [
+        11
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_k",
+      "ids": [
+        12
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_l",
+      "ids": [
+        13
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_m",
+      "ids": [
+        14
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_n",
+      "ids": [
+        15
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_p",
+      "ids": [
+        16
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_r",
+      "ids": [
+        17
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_s",
+      "ids": [
+        18
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_t",
+      "ids": [
+        19
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_f",
+      "ids": [
+        20
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_h",
+      "ids": [
+        21
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_bj",
+      "ids": [
+        22
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_vj",
+      "ids": [
+        23
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_gj",
+      "ids": [
+        24
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_dj",
+      "ids": [
+        25
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_zj",
+      "ids": [
+        26
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_kj",
+      "ids": [
+        27
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_lj",
+      "ids": [
+        28
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_mj",
+      "ids": [
+        29
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_nj",
+      "ids": [
+        30
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_pj",
+      "ids": [
+        31
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_rj",
+      "ids": [
+        32
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_sj",
+      "ids": [
+        33
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_tj",
+      "ids": [
+        34
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_fj",
+      "ids": [
+        35
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_hj",
+      "ids": [
+        36
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_zh",
+      "ids": [
+        37
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_sh",
+      "ids": [
+        38
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_ts",
+      "ids": [
+        39
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_ch",
+      "ids": [
+        40
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_sch",
+      "ids": [
+        41
+      ]
+    },
+    {
+      "side": "left",
+      "name": "phone_j",
+      "ids": [
+        42
+      ]
+    },
+    {
+      "side": "right",
+      "name": "boundary",
+      "ids": [
+        -1
+      ]
+    },
+    {
+      "side": "right",
+      "name": "silence",
+      "ids": [
+        0
+      ]
+    },
+    {
+      "side": "right",
+      "name": "vowel",
+      "ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "side": "right",
+      "name": "consonant",
+      "ids": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42
+      ]
+    },
+    {
+      "side": "right",
+      "name": "soft",
+      "ids": [
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        40,
+        41,
+        42
+      ]
+    },
+    {
+      "side": "right",
+      "name": "hard",
+      "ids": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        37,
+        38,
+        39
+      ]
+    },
+    {
+      "side": "right",
+      "name": "sonorant",
+      "ids": [
+        13,
+        14,
+        15,
+        17,
+        28,
+        29,
+        30,
+        32,
+        42
+      ]
+    },
+    {
+      "side": "right",
+      "name": "voiced",
+      "ids": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        17,
+        22,
+        23,
+        24,
+        25,
+        26,
+        28,
+        29,
+        30,
+        32,
+        37,
+        42
+      ]
+    },
+    {
+      "side": "right",
+      "name": "voiceless",
+      "ids": [
+        12,
+        16,
+        18,
+        19,
+        20,
+        21,
+        27,
+        31,
+        33,
+        34,
+        35,
+        36,
+        38,
+        39,
+        40,
+        41
+      ]
+    },
+    {
+      "side": "right",
+      "name": "bilabial",
+      "ids": [
+        7,
+        14,
+        16,
+        22,
+        29,
+        31
+      ]
+    },
+    {
+      "side": "right",
+      "name": "labiodental",
+      "ids": [
+        8,
+        20,
+        23,
+        35
+      ]
+    },
+    {
+      "side": "right",
+      "name": "dental_alveolar",
+      "ids": [
+        10,
+        11,
+        13,
+        15,
+        17,
+        18,
+        19,
+        25,
+        26,
+        28,
+        30,
+        32,
+        33,
+        34,
+        39
+      ]
+    },
+    {
+      "side": "right",
+      "name": "postalveolar",
+      "ids": [
+        37,
+        38,
+        40,
+        41
+      ]
+    },
+    {
+      "side": "right",
+      "name": "palatal",
+      "ids": [
+        42
+      ]
+    },
+    {
+      "side": "right",
+      "name": "velar",
+      "ids": [
+        9,
+        12,
+        21,
+        24,
+        27,
+        36
+      ]
+    },
+    {
+      "side": "right",
+      "name": "stop",
+      "ids": [
+        7,
+        9,
+        10,
+        12,
+        16,
+        19,
+        22,
+        24,
+        25,
+        27,
+        31,
+        34
+      ]
+    },
+    {
+      "side": "right",
+      "name": "fricative",
+      "ids": [
+        8,
+        11,
+        18,
+        20,
+        21,
+        23,
+        26,
+        33,
+        35,
+        36,
+        37,
+        38,
+        41
+      ]
+    },
+    {
+      "side": "right",
+      "name": "affricate",
+      "ids": [
+        39,
+        40
+      ]
+    },
+    {
+      "side": "right",
+      "name": "nasal",
+      "ids": [
+        14,
+        15,
+        29,
+        30
+      ]
+    },
+    {
+      "side": "right",
+      "name": "lateral",
+      "ids": [
+        13,
+        28
+      ]
+    },
+    {
+      "side": "right",
+      "name": "trill",
+      "ids": [
+        17,
+        32
+      ]
+    },
+    {
+      "side": "right",
+      "name": "glide",
+      "ids": [
+        42
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_a",
+      "ids": [
+        1
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_o",
+      "ids": [
+        2
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_u",
+      "ids": [
+        3
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_e",
+      "ids": [
+        4
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_i",
+      "ids": [
+        5
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_y",
+      "ids": [
+        6
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_b",
+      "ids": [
+        7
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_v",
+      "ids": [
+        8
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_g",
+      "ids": [
+        9
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_d",
+      "ids": [
+        10
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_z",
+      "ids": [
+        11
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_k",
+      "ids": [
+        12
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_l",
+      "ids": [
+        13
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_m",
+      "ids": [
+        14
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_n",
+      "ids": [
+        15
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_p",
+      "ids": [
+        16
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_r",
+      "ids": [
+        17
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_s",
+      "ids": [
+        18
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_t",
+      "ids": [
+        19
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_f",
+      "ids": [
+        20
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_h",
+      "ids": [
+        21
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_bj",
+      "ids": [
+        22
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_vj",
+      "ids": [
+        23
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_gj",
+      "ids": [
+        24
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_dj",
+      "ids": [
+        25
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_zj",
+      "ids": [
+        26
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_kj",
+      "ids": [
+        27
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_lj",
+      "ids": [
+        28
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_mj",
+      "ids": [
+        29
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_nj",
+      "ids": [
+        30
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_pj",
+      "ids": [
+        31
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_rj",
+      "ids": [
+        32
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_sj",
+      "ids": [
+        33
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_tj",
+      "ids": [
+        34
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_fj",
+      "ids": [
+        35
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_hj",
+      "ids": [
+        36
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_zh",
+      "ids": [
+        37
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_sh",
+      "ids": [
+        38
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_ts",
+      "ids": [
+        39
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_ch",
+      "ids": [
+        40
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_sch",
+      "ids": [
+        41
+      ]
+    },
+    {
+      "side": "right",
+      "name": "phone_j",
+      "ids": [
+        42
+      ]
+    }
+  ]
+}

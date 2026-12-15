@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "acoustic_sha256": "9cdd310f88c9a619ea0a56402541a4a6f9c2daaf6e799b94d1da5ce0c3cea97b",
+  "frontend": {
+    "features": {
+      "sample_rate": 16000,
+      "frame_length_ms": 25.0,
+      "frame_shift_ms": 10.0,
+      "preemphasis": 0.97,
+      "n_fft": 512,
+      "n_mels": 26,
+      "n_ceps": 13,
+      "low_freq": 20.0,
+      "high_freq": 7600.0,
+      "lifter": 22.0,
+      "cmn_window": 300,
+      "cmn_prior_weight": 100.0
+    },
+    "order": "static,delta,delta2:c1..cN-1,c0",
+    "cmn_prior": [
+      -41.464045241086694,
+      -5.991255788844104,
+      -1.0853734957684222,
+      5.690535509099353,
+      -3.0728771638376626,
+      -2.583868688294922,
+      -3.82975012851775,
+      -3.513691196243884,
+      -1.0779275810231086,
+      -1.0926908229603027,
+      1.8418816441173602,
+      1.7979671932779733,
+      -0.35993932985301597
+    ]
+  },
+  "decoder": {
+    "beam": 250.0,
+    "lm_scale": 10.0,
+    "word_penalty": 0.0,
+    "sil_prob": 0.3,
+    "max_active": 768,
+    "max_histories": 4,
+    "max_word_ends": 40
+  }
+}

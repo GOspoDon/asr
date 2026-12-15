@@ -1,0 +1,2208 @@
+{
+  "version": 1,
+  "mode": "within-word",
+  "questions_sha256": "ca481a0a35dbfceaea2337c734418cd060f2eb812ec4749936a53550d7d1cdc0",
+  "roots": [
+    [
+      0,
+      1,
+      2
+    ],
+    [
+      3,
+      4,
+      5
+    ],
+    [
+      6,
+      7,
+      8
+    ],
+    [
+      9,
+      10,
+      11
+    ],
+    [
+      12,
+      13,
+      14
+    ],
+    [
+      15,
+      16,
+      17
+    ],
+    [
+      18,
+      19,
+      20
+    ],
+    [
+      21,
+      22,
+      23
+    ],
+    [
+      24,
+      25,
+      26
+    ],
+    [
+      27,
+      28,
+      29
+    ],
+    [
+      30,
+      31,
+      32
+    ],
+    [
+      33,
+      34,
+      35
+    ],
+    [
+      36,
+      37,
+      38
+    ],
+    [
+      39,
+      40,
+      41
+    ],
+    [
+      42,
+      43,
+      44
+    ],
+    [
+      45,
+      46,
+      47
+    ],
+    [
+      48,
+      49,
+      50
+    ],
+    [
+      51,
+      52,
+      53
+    ],
+    [
+      54,
+      55,
+      56
+    ],
+    [
+      57,
+      58,
+      59
+    ],
+    [
+      60,
+      61,
+      62
+    ],
+    [
+      63,
+      64,
+      65
+    ],
+    [
+      66,
+      67,
+      68
+    ],
+    [
+      69,
+      70,
+      71
+    ],
+    [
+      72,
+      73,
+      74
+    ],
+    [
+      75,
+      76,
+      77
+    ],
+    [
+      78,
+      79,
+      80
+    ],
+    [
+      81,
+      82,
+      83
+    ],
+    [
+      84,
+      85,
+      86
+    ],
+    [
+      87,
+      88,
+      89
+    ],
+    [
+      90,
+      91,
+      92
+    ],
+    [
+      93,
+      94,
+      95
+    ],
+    [
+      96,
+      97,
+      98
+    ],
+    [
+      99,
+      100,
+      101
+    ],
+    [
+      102,
+      103,
+      104
+    ],
+    [
+      105,
+      106,
+      107
+    ],
+    [
+      108,
+      109,
+      110
+    ],
+    [
+      111,
+      112,
+      113
+    ],
+    [
+      114,
+      115,
+      116
+    ],
+    [
+      117,
+      118,
+      119
+    ],
+    [
+      120,
+      121,
+      122
+    ],
+    [
+      123,
+      124,
+      125
+    ],
+    [
+      126,
+      127,
+      128
+    ],
+    [
+      129,
+      130,
+      131
+    ],
+    [
+      132,
+      133,
+      134
+    ],
+    [
+      135,
+      136,
+      137
+    ],
+    [
+      138,
+      139,
+      140
+    ],
+    [
+      141,
+      142,
+      143
+    ],
+    [
+      144,
+      145,
+      146
+    ],
+    [
+      147,
+      148,
+      149
+    ],
+    [
+      150,
+      151,
+      152
+    ]
+  ],
+  "nodes": [
+    {
+      "depth": 0,
+      "occupancy": 5082.0,
+      "pdf": 0
+    },
+    {
+      "depth": 0,
+      "occupancy": 8729.0,
+      "pdf": 1
+    },
+    {
+      "depth": 0,
+      "occupancy": 53610.0,
+      "pdf": 2
+    },
+    {
+      "depth": 0,
+      "occupancy": 685.0,
+      "question": 38,
+      "gain": 451.039119794179,
+      "yes": 219,
+      "no": 220
+    },
+    {
+      "depth": 0,
+      "occupancy": 586.0,
+      "pdf": 3
+    },
+    {
+      "depth": 0,
+      "occupancy": 813.0,
+      "pdf": 4
+    },
+    {
+      "depth": 0,
+      "occupancy": 499.0,
+      "pdf": 5
+    },
+    {
+      "depth": 0,
+      "occupancy": 352.0,
+      "pdf": 6
+    },
+    {
+      "depth": 0,
+      "occupancy": 286.0,
+      "pdf": 7
+    },
+    {
+      "depth": 0,
+      "occupancy": 1267.0,
+      "question": 4,
+      "gain": 474.37040577677544,
+      "yes": 203,
+      "no": 204
+    },
+    {
+      "depth": 0,
+      "occupancy": 385.0,
+      "pdf": 8
+    },
+    {
+      "depth": 0,
+      "occupancy": 849.0,
+      "pdf": 9
+    },
+    {
+      "depth": 0,
+      "occupancy": 429.0,
+      "pdf": 10
+    },
+    {
+      "depth": 0,
+      "occupancy": 409.0,
+      "pdf": 11
+    },
+    {
+      "depth": 0,
+      "occupancy": 400.0,
+      "pdf": 12
+    },
+    {
+      "depth": 0,
+      "occupancy": 1206.0,
+      "question": 8,
+      "gain": 391.7964775094879,
+      "yes": 267,
+      "no": 268
+    },
+    {
+      "depth": 0,
+      "occupancy": 664.0,
+      "pdf": 13
+    },
+    {
+      "depth": 0,
+      "occupancy": 993.0,
+      "question": 118,
+      "gain": 390.81149252651085,
+      "yes": 269,
+      "no": 270
+    },
+    {
+      "depth": 0,
+      "occupancy": 403.0,
+      "pdf": 14
+    },
+    {
+      "depth": 0,
+      "occupancy": 362.0,
+      "pdf": 15
+    },
+    {
+      "depth": 0,
+      "occupancy": 337.0,
+      "pdf": 16
+    },
+    {
+      "depth": 0,
+      "occupancy": 334.0,
+      "pdf": 17
+    },
+    {
+      "depth": 0,
+      "occupancy": 378.0,
+      "pdf": 18
+    },
+    {
+      "depth": 0,
+      "occupancy": 478.0,
+      "pdf": 19
+    },
+    {
+      "depth": 0,
+      "occupancy": 624.0,
+      "pdf": 20
+    },
+    {
+      "depth": 0,
+      "occupancy": 383.0,
+      "pdf": 21
+    },
+    {
+      "depth": 0,
+      "occupancy": 1484.0,
+      "question": 151,
+      "gain": 564.6712359713274,
+      "yes": 183,
+      "no": 184
+    },
+    {
+      "depth": 0,
+      "occupancy": 187.0,
+      "pdf": 22
+    },
+    {
+      "depth": 0,
+      "occupancy": 356.0,
+      "pdf": 23
+    },
+    {
+      "depth": 0,
+      "occupancy": 535.0,
+      "pdf": 24
+    },
+    {
+      "depth": 0,
+      "occupancy": 378.0,
+      "pdf": 25
+    },
+    {
+      "depth": 0,
+      "occupancy": 672.0,
+      "question": 97,
+      "gain": 419.2747832559835,
+      "yes": 243,
+      "no": 244
+    },
+    {
+      "depth": 0,
+      "occupancy": 463.0,
+      "pdf": 26
+    },
+    {
+      "depth": 0,
+      "occupancy": 741.0,
+      "question": 0,
+      "gain": 519.6253770822077,
+      "yes": 191,
+      "no": 192
+    },
+    {
+      "depth": 0,
+      "occupancy": 547.0,
+      "pdf": 27
+    },
+    {
+      "depth": 0,
+      "occupancy": 541.0,
+      "pdf": 28
+    },
+    {
+      "depth": 0,
+      "occupancy": 1200.0,
+      "question": 16,
+      "gain": 338.7254156410927,
+      "yes": 313,
+      "no": 314
+    },
+    {
+      "depth": 0,
+      "occupancy": 1586.0,
+      "question": 103,
+      "gain": 411.4550616091001,
+      "yes": 247,
+      "no": 248
+    },
+    {
+      "depth": 0,
+      "occupancy": 1109.0,
+      "question": 77,
+      "gain": 351.3903223789821,
+      "yes": 303,
+      "no": 304
+    },
+    {
+      "depth": 0,
+      "occupancy": 637.0,
+      "question": 2,
+      "gain": 444.7868020767928,
+      "yes": 225,
+      "no": 226
+    },
+    {
+      "depth": 0,
+      "occupancy": 710.0,
+      "pdf": 29
+    },
+    {
+      "depth": 0,
+      "occupancy": 1385.0,
+      "question": 77,
+      "gain": 479.90880831785034,
+      "yes": 201,
+      "no": 202
+    },
+    {
+      "depth": 0,
+      "occupancy": 996.0,
+      "question": 5,
+      "gain": 692.792569230849,
+      "yes": 167,
+      "no": 168
+    },
+    {
+      "depth": 0,
+      "occupancy": 502.0,
+      "pdf": 30
+    },
+    {
+      "depth": 0,
+      "occupancy": 982.0,
+      "question": 79,
+      "gain": 677.3059911441378,
+      "yes": 175,
+      "no": 176
+    },
+    {
+      "depth": 0,
+      "occupancy": 2122.0,
+      "question": 2,
+      "gain": 462.59277012903476,
+      "yes": 213,
+      "no": 214
+    },
+    {
+      "depth": 0,
+      "occupancy": 1872.0,
+      "question": 79,
+      "gain": 556.2445183966774,
+      "yes": 185,
+      "no": 186
+    },
+    {
+      "depth": 0,
+      "occupancy": 1348.0,
+      "question": 79,
+      "gain": 903.9726491768088,
+      "yes": 157,
+      "no": 158
+    },
+    {
+      "depth": 0,
+      "occupancy": 1017.0,
+      "pdf": 31
+    },
+    {
+      "depth": 0,
+      "occupancy": 1150.0,
+      "pdf": 32
+    },
+    {
+      "depth": 0,
+      "occupancy": 396.0,
+      "pdf": 33
+    },
+    {
+      "depth": 0,
+      "occupancy": 1137.0,
+      "question": 103,
+      "gain": 356.56369489950885,
+      "yes": 299,
+      "no": 300
+    },
+    {
+      "depth": 0,
+      "occupancy": 1006.0,
+      "pdf": 34
+    },
+    {
+      "depth": 0,
+      "occupancy": 829.0,
+      "pdf": 35
+    },
+    {
+      "depth": 0,
+      "occupancy": 1452.0,
+      "question": 22,
+      "gain": 366.21972387231654,
+      "yes": 285,
+      "no": 286
+    },
+    {
+      "depth": 0,
+      "occupancy": 3197.0,
+      "question": 25,
+      "gain": 505.5113985129283,
+      "yes": 195,
+      "no": 196
+    },
+    {
+      "depth": 0,
+      "occupancy": 2034.0,
+      "question": 92,
+      "gain": 1064.9275614339567,
+      "yes": 153,
+      "no": 154
+    },
+    {
+      "depth": 0,
+      "occupancy": 1951.0,
+      "question": 44,
+      "gain": 493.466786123754,
+      "yes": 197,
+      "no": 198
+    },
+    {
+      "depth": 0,
+      "occupancy": 1814.0,
+      "question": 142,
+      "gain": 396.308290064364,
+      "yes": 259,
+      "no": 260
+    },
+    {
+      "depth": 0,
+      "occupancy": 1220.0,
+      "question": 77,
+      "gain": 465.6713895559369,
+      "yes": 211,
+      "no": 212
+    },
+    {
+      "depth": 0,
+      "occupancy": 515.0,
+      "pdf": 36
+    },
+    {
+      "depth": 0,
+      "occupancy": 282.0,
+      "pdf": 37
+    },
+    {
+      "depth": 0,
+      "occupancy": 794.0,
+      "question": 69,
+      "gain": 444.2841500041686,
+      "yes": 227,
+      "no": 228
+    },
+    {
+      "depth": 0,
+      "occupancy": 523.0,
+      "question": 0,
+      "gain": 395.3553372971146,
+      "yes": 261,
+      "no": 262
+    },
+    {
+      "depth": 0,
+      "occupancy": 247.0,
+      "pdf": 38
+    },
+    {
+      "depth": 0,
+      "occupancy": 200.0,
+      "pdf": 39
+    },
+    {
+      "depth": 0,
+      "occupancy": 172.0,
+      "pdf": 40
+    },
+    {
+      "depth": 0,
+      "occupancy": 132.0,
+      "pdf": 41
+    },
+    {
+      "depth": 0,
+      "occupancy": 328.0,
+      "pdf": 42
+    },
+    {
+      "depth": 0,
+      "occupancy": 747.0,
+      "question": 22,
+      "gain": 366.13792065822054,
+      "yes": 287,
+      "no": 288
+    },
+    {
+      "depth": 0,
+      "occupancy": 396.0,
+      "pdf": 43
+    },
+    {
+      "depth": 0,
+      "occupancy": 269.0,
+      "pdf": 44
+    },
+    {
+      "depth": 0,
+      "occupancy": 179.0,
+      "pdf": 45
+    },
+    {
+      "depth": 0,
+      "occupancy": 110.0,
+      "pdf": 46
+    },
+    {
+      "depth": 0,
+      "occupancy": 166.0,
+      "pdf": 47
+    },
+    {
+      "depth": 0,
+      "occupancy": 668.0,
+      "pdf": 48
+    },
+    {
+      "depth": 0,
+      "occupancy": 318.0,
+      "pdf": 49
+    },
+    {
+      "depth": 0,
+      "occupancy": 730.0,
+      "pdf": 50
+    },
+    {
+      "depth": 0,
+      "occupancy": 214.0,
+      "pdf": 51
+    },
+    {
+      "depth": 0,
+      "occupancy": 35.0,
+      "pdf": 52
+    },
+    {
+      "depth": 0,
+      "occupancy": 70.0,
+      "pdf": 53
+    },
+    {
+      "depth": 0,
+      "occupancy": 504.0,
+      "pdf": 54
+    },
+    {
+      "depth": 0,
+      "occupancy": 381.0,
+      "pdf": 55
+    },
+    {
+      "depth": 0,
+      "occupancy": 488.0,
+      "pdf": 56
+    },
+    {
+      "depth": 0,
+      "occupancy": 631.0,
+      "question": 2,
+      "gain": 421.0301006727823,
+      "yes": 241,
+      "no": 242
+    },
+    {
+      "depth": 0,
+      "occupancy": 1006.0,
+      "question": 38,
+      "gain": 435.5886965604004,
+      "yes": 229,
+      "no": 230
+    },
+    {
+      "depth": 0,
+      "occupancy": 859.0,
+      "question": 103,
+      "gain": 392.4929180970503,
+      "yes": 263,
+      "no": 264
+    },
+    {
+      "depth": 0,
+      "occupancy": 294.0,
+      "pdf": 57
+    },
+    {
+      "depth": 0,
+      "occupancy": 404.0,
+      "pdf": 58
+    },
+    {
+      "depth": 0,
+      "occupancy": 386.0,
+      "question": 79,
+      "gain": 385.71373562383815,
+      "yes": 275,
+      "no": 276
+    },
+    {
+      "depth": 0,
+      "occupancy": 901.0,
+      "pdf": 59
+    },
+    {
+      "depth": 0,
+      "occupancy": 364.0,
+      "pdf": 60
+    },
+    {
+      "depth": 0,
+      "occupancy": 754.0,
+      "question": 18,
+      "gain": 332.72796211943205,
+      "yes": 323,
+      "no": 324
+    },
+    {
+      "depth": 0,
+      "occupancy": 198.0,
+      "pdf": 61
+    },
+    {
+      "depth": 0,
+      "occupancy": 397.0,
+      "pdf": 62
+    },
+    {
+      "depth": 0,
+      "occupancy": 386.0,
+      "pdf": 63
+    },
+    {
+      "depth": 0,
+      "occupancy": 544.0,
+      "question": 45,
+      "gain": 388.0189457514716,
+      "yes": 271,
+      "no": 272
+    },
+    {
+      "depth": 0,
+      "occupancy": 640.0,
+      "question": 108,
+      "gain": 361.41417371264833,
+      "yes": 291,
+      "no": 292
+    },
+    {
+      "depth": 0,
+      "occupancy": 657.0,
+      "pdf": 64
+    },
+    {
+      "depth": 0,
+      "occupancy": 526.0,
+      "pdf": 65
+    },
+    {
+      "depth": 0,
+      "occupancy": 479.0,
+      "pdf": 66
+    },
+    {
+      "depth": 0,
+      "occupancy": 1878.0,
+      "pdf": 67
+    },
+    {
+      "depth": 0,
+      "occupancy": 1305.0,
+      "pdf": 68
+    },
+    {
+      "depth": 0,
+      "occupancy": 1439.0,
+      "pdf": 69
+    },
+    {
+      "depth": 0,
+      "occupancy": 943.0,
+      "question": 79,
+      "gain": 358.059346032489,
+      "yes": 293,
+      "no": 294
+    },
+    {
+      "depth": 0,
+      "occupancy": 570.0,
+      "pdf": 70
+    },
+    {
+      "depth": 0,
+      "occupancy": 520.0,
+      "pdf": 71
+    },
+    {
+      "depth": 0,
+      "occupancy": 340.0,
+      "pdf": 72
+    },
+    {
+      "depth": 0,
+      "occupancy": 37.0,
+      "pdf": 73
+    },
+    {
+      "depth": 0,
+      "occupancy": 14.0,
+      "pdf": 74
+    },
+    {
+      "depth": 0,
+      "occupancy": 24.0,
+      "pdf": 75
+    },
+    {
+      "depth": 0,
+      "occupancy": 357.0,
+      "pdf": 76
+    },
+    {
+      "depth": 0,
+      "occupancy": 520.0,
+      "pdf": 77
+    },
+    {
+      "depth": 0,
+      "occupancy": 271.0,
+      "pdf": 78
+    },
+    {
+      "depth": 0,
+      "occupancy": 1208.0,
+      "question": 130,
+      "gain": 912.760397029444,
+      "yes": 155,
+      "no": 156
+    },
+    {
+      "depth": 0,
+      "occupancy": 334.0,
+      "question": 80,
+      "gain": 337.13330057414714,
+      "yes": 317,
+      "no": 318
+    },
+    {
+      "depth": 0,
+      "occupancy": 287.0,
+      "pdf": 79
+    },
+    {
+      "depth": 0,
+      "occupancy": 308.0,
+      "pdf": 80
+    },
+    {
+      "depth": 0,
+      "occupancy": 281.0,
+      "pdf": 81
+    },
+    {
+      "depth": 0,
+      "occupancy": 243.0,
+      "pdf": 82
+    },
+    {
+      "depth": 0,
+      "occupancy": 662.0,
+      "pdf": 83
+    },
+    {
+      "depth": 0,
+      "occupancy": 970.0,
+      "pdf": 84
+    },
+    {
+      "depth": 0,
+      "occupancy": 1049.0,
+      "question": 152,
+      "gain": 690.0268997168314,
+      "yes": 169,
+      "no": 170
+    },
+    {
+      "depth": 0,
+      "occupancy": 51.0,
+      "pdf": 85
+    },
+    {
+      "depth": 0,
+      "occupancy": 73.0,
+      "pdf": 86
+    },
+    {
+      "depth": 0,
+      "occupancy": 156.0,
+      "pdf": 87
+    },
+    {
+      "depth": 0,
+      "occupancy": 1395.0,
+      "question": 71,
+      "gain": 457.13359972348553,
+      "yes": 217,
+      "no": 218
+    },
+    {
+      "depth": 0,
+      "occupancy": 2114.0,
+      "question": 79,
+      "gain": 458.26052486072876,
+      "yes": 215,
+      "no": 216
+    },
+    {
+      "depth": 0,
+      "occupancy": 988.0,
+      "question": 77,
+      "gain": 411.0147144741786,
+      "yes": 249,
+      "no": 250
+    },
+    {
+      "depth": 0,
+      "occupancy": 2478.0,
+      "question": 8,
+      "gain": 715.9436289450969,
+      "yes": 163,
+      "no": 164
+    },
+    {
+      "depth": 0,
+      "occupancy": 1933.0,
+      "question": 84,
+      "gain": 468.0209111321892,
+      "yes": 209,
+      "no": 210
+    },
+    {
+      "depth": 0,
+      "occupancy": 1571.0,
+      "question": 84,
+      "gain": 546.3864794190158,
+      "yes": 187,
+      "no": 188
+    },
+    {
+      "depth": 0,
+      "occupancy": 1157.0,
+      "question": 7,
+      "gain": 689.3834908670979,
+      "yes": 171,
+      "no": 172
+    },
+    {
+      "depth": 0,
+      "occupancy": 830.0,
+      "pdf": 88
+    },
+    {
+      "depth": 0,
+      "occupancy": 1251.0,
+      "pdf": 89
+    },
+    {
+      "depth": 0,
+      "occupancy": 1180.0,
+      "question": 5,
+      "gain": 700.3768598074676,
+      "yes": 165,
+      "no": 166
+    },
+    {
+      "depth": 0,
+      "occupancy": 1937.0,
+      "question": 116,
+      "gain": 683.0048289045226,
+      "yes": 173,
+      "no": 174
+    },
+    {
+      "depth": 0,
+      "occupancy": 950.0,
+      "question": 85,
+      "gain": 366.6401581530663,
+      "yes": 283,
+      "no": 284
+    },
+    {
+      "depth": 0,
+      "occupancy": 1467.0,
+      "question": 11,
+      "gain": 634.5068170741433,
+      "yes": 177,
+      "no": 178
+    },
+    {
+      "depth": 0,
+      "occupancy": 855.0,
+      "pdf": 90
+    },
+    {
+      "depth": 0,
+      "occupancy": 1443.0,
+      "question": 82,
+      "gain": 607.2691315546981,
+      "yes": 179,
+      "no": 180
+    },
+    {
+      "depth": 0,
+      "occupancy": 450.0,
+      "pdf": 91
+    },
+    {
+      "depth": 0,
+      "occupancy": 370.0,
+      "pdf": 92
+    },
+    {
+      "depth": 0,
+      "occupancy": 245.0,
+      "pdf": 93
+    },
+    {
+      "depth": 0,
+      "occupancy": 1781.0,
+      "question": 131,
+      "gain": 902.8104665353603,
+      "yes": 159,
+      "no": 160
+    },
+    {
+      "depth": 0,
+      "occupancy": 604.0,
+      "pdf": 94
+    },
+    {
+      "depth": 0,
+      "occupancy": 628.0,
+      "pdf": 95
+    },
+    {
+      "depth": 0,
+      "occupancy": 918.0,
+      "question": 8,
+      "gain": 470.57996057288256,
+      "yes": 205,
+      "no": 206
+    },
+    {
+      "depth": 0,
+      "occupancy": 1144.0,
+      "question": 8,
+      "gain": 398.32348806926166,
+      "yes": 257,
+      "no": 258
+    },
+    {
+      "depth": 0,
+      "occupancy": 1697.0,
+      "question": 84,
+      "gain": 406.61410887300735,
+      "yes": 251,
+      "no": 252
+    },
+    {
+      "depth": 0,
+      "occupancy": 171.0,
+      "pdf": 96
+    },
+    {
+      "depth": 0,
+      "occupancy": 367.0,
+      "question": 11,
+      "gain": 357.2332281686031,
+      "yes": 297,
+      "no": 298
+    },
+    {
+      "depth": 0,
+      "occupancy": 182.0,
+      "pdf": 97
+    },
+    {
+      "depth": 1,
+      "occupancy": 876.0,
+      "question": 91,
+      "gain": 331.99799059588986,
+      "yes": 325,
+      "no": 326
+    },
+    {
+      "depth": 1,
+      "occupancy": 1158.0,
+      "question": 117,
+      "gain": 433.2577918647148,
+      "yes": 231,
+      "no": 232
+    },
+    {
+      "depth": 1,
+      "occupancy": 188.0,
+      "pdf": 98
+    },
+    {
+      "depth": 1,
+      "occupancy": 1020.0,
+      "question": 79,
+      "gain": 340.4458884567721,
+      "yes": 311,
+      "no": 312
+    },
+    {
+      "depth": 1,
+      "occupancy": 783.0,
+      "pdf": 99
+    },
+    {
+      "depth": 1,
+      "occupancy": 565.0,
+      "pdf": 100
+    },
+    {
+      "depth": 1,
+      "occupancy": 176.0,
+      "pdf": 101
+    },
+    {
+      "depth": 1,
+      "occupancy": 1605.0,
+      "question": 77,
+      "gain": 792.7800666892144,
+      "yes": 161,
+      "no": 162
+    },
+    {
+      "depth": 2,
+      "occupancy": 310.0,
+      "pdf": 102
+    },
+    {
+      "depth": 2,
+      "occupancy": 1295.0,
+      "question": 4,
+      "gain": 448.9481567562325,
+      "yes": 223,
+      "no": 224
+    },
+    {
+      "depth": 1,
+      "occupancy": 1063.0,
+      "question": 38,
+      "gain": 400.3253209106915,
+      "yes": 253,
+      "no": 254
+    },
+    {
+      "depth": 1,
+      "occupancy": 1415.0,
+      "question": 0,
+      "gain": 512.8826769072621,
+      "yes": 193,
+      "no": 194
+    },
+    {
+      "depth": 1,
+      "occupancy": 764.0,
+      "question": 6,
+      "gain": 430.27204100776,
+      "yes": 233,
+      "no": 234
+    },
+    {
+      "depth": 1,
+      "occupancy": 416.0,
+      "pdf": 103
+    },
+    {
+      "depth": 1,
+      "occupancy": 168.0,
+      "pdf": 104
+    },
+    {
+      "depth": 1,
+      "occupancy": 828.0,
+      "question": 0,
+      "gain": 449.3916749183554,
+      "yes": 221,
+      "no": 222
+    },
+    {
+      "depth": 1,
+      "occupancy": 231.0,
+      "pdf": 105
+    },
+    {
+      "depth": 1,
+      "occupancy": 818.0,
+      "question": 79,
+      "gain": 425.2142083150684,
+      "yes": 237,
+      "no": 238
+    },
+    {
+      "depth": 1,
+      "occupancy": 753.0,
+      "pdf": 106
+    },
+    {
+      "depth": 1,
+      "occupancy": 404.0,
+      "pdf": 107
+    },
+    {
+      "depth": 1,
+      "occupancy": 169.0,
+      "pdf": 108
+    },
+    {
+      "depth": 1,
+      "occupancy": 1768.0,
+      "question": 82,
+      "gain": 520.9502235914988,
+      "yes": 189,
+      "no": 190
+    },
+    {
+      "depth": 1,
+      "occupancy": 637.0,
+      "pdf": 109
+    },
+    {
+      "depth": 1,
+      "occupancy": 345.0,
+      "pdf": 110
+    },
+    {
+      "depth": 1,
+      "occupancy": 844.0,
+      "question": 8,
+      "gain": 470.34522219293285,
+      "yes": 207,
+      "no": 208
+    },
+    {
+      "depth": 1,
+      "occupancy": 623.0,
+      "pdf": 111
+    },
+    {
+      "depth": 1,
+      "occupancy": 876.0,
+      "question": 122,
+      "gain": 490.05634191328136,
+      "yes": 199,
+      "no": 200
+    },
+    {
+      "depth": 1,
+      "occupancy": 567.0,
+      "question": 45,
+      "gain": 646.8391486333421,
+      "yes": 181,
+      "no": 182
+    },
+    {
+      "depth": 2,
+      "occupancy": 219.0,
+      "pdf": 112
+    },
+    {
+      "depth": 2,
+      "occupancy": 348.0,
+      "question": 84,
+      "gain": 357.84087591640855,
+      "yes": 295,
+      "no": 296
+    },
+    {
+      "depth": 1,
+      "occupancy": 216.0,
+      "pdf": 113
+    },
+    {
+      "depth": 1,
+      "occupancy": 1268.0,
+      "question": 0,
+      "gain": 413.07690840664145,
+      "yes": 245,
+      "no": 246
+    },
+    {
+      "depth": 1,
+      "occupancy": 1130.0,
+      "pdf": 114
+    },
+    {
+      "depth": 1,
+      "occupancy": 742.0,
+      "pdf": 115
+    },
+    {
+      "depth": 1,
+      "occupancy": 695.0,
+      "pdf": 116
+    },
+    {
+      "depth": 1,
+      "occupancy": 876.0,
+      "pdf": 117
+    },
+    {
+      "depth": 2,
+      "occupancy": 966.0,
+      "question": 4,
+      "gain": 354.4565996024321,
+      "yes": 301,
+      "no": 302
+    },
+    {
+      "depth": 2,
+      "occupancy": 802.0,
+      "question": 85,
+      "gain": 392.0912967048207,
+      "yes": 265,
+      "no": 266
+    },
+    {
+      "depth": 1,
+      "occupancy": 359.0,
+      "pdf": 118
+    },
+    {
+      "depth": 1,
+      "occupancy": 382.0,
+      "pdf": 119
+    },
+    {
+      "depth": 2,
+      "occupancy": 382.0,
+      "pdf": 120
+    },
+    {
+      "depth": 2,
+      "occupancy": 1033.0,
+      "pdf": 121
+    },
+    {
+      "depth": 1,
+      "occupancy": 792.0,
+      "pdf": 122
+    },
+    {
+      "depth": 1,
+      "occupancy": 2405.0,
+      "question": 95,
+      "gain": 423.97664483540575,
+      "yes": 239,
+      "no": 240
+    },
+    {
+      "depth": 1,
+      "occupancy": 191.0,
+      "pdf": 123
+    },
+    {
+      "depth": 1,
+      "occupancy": 1760.0,
+      "question": 102,
+      "gain": 383.6639003648597,
+      "yes": 277,
+      "no": 278
+    },
+    {
+      "depth": 2,
+      "occupancy": 213.0,
+      "pdf": 124
+    },
+    {
+      "depth": 2,
+      "occupancy": 663.0,
+      "pdf": 125
+    },
+    {
+      "depth": 1,
+      "occupancy": 372.0,
+      "pdf": 126
+    },
+    {
+      "depth": 1,
+      "occupancy": 1013.0,
+      "question": 100,
+      "gain": 380.5327733274462,
+      "yes": 279,
+      "no": 280
+    },
+    {
+      "depth": 1,
+      "occupancy": 317.0,
+      "pdf": 127
+    },
+    {
+      "depth": 1,
+      "occupancy": 950.0,
+      "question": 15,
+      "gain": 365.5492145509488,
+      "yes": 289,
+      "no": 290
+    },
+    {
+      "depth": 1,
+      "occupancy": 519.0,
+      "question": 16,
+      "gain": 429.95193320841645,
+      "yes": 235,
+      "no": 236
+    },
+    {
+      "depth": 1,
+      "occupancy": 399.0,
+      "pdf": 128
+    },
+    {
+      "depth": 2,
+      "occupancy": 280.0,
+      "pdf": 129
+    },
+    {
+      "depth": 2,
+      "occupancy": 564.0,
+      "pdf": 130
+    },
+    {
+      "depth": 1,
+      "occupancy": 749.0,
+      "pdf": 131
+    },
+    {
+      "depth": 1,
+      "occupancy": 1184.0,
+      "pdf": 132
+    },
+    {
+      "depth": 1,
+      "occupancy": 251.0,
+      "pdf": 133
+    },
+    {
+      "depth": 1,
+      "occupancy": 969.0,
+      "pdf": 134
+    },
+    {
+      "depth": 1,
+      "occupancy": 1105.0,
+      "pdf": 135
+    },
+    {
+      "depth": 1,
+      "occupancy": 1017.0,
+      "pdf": 136
+    },
+    {
+      "depth": 1,
+      "occupancy": 1135.0,
+      "pdf": 137
+    },
+    {
+      "depth": 1,
+      "occupancy": 979.0,
+      "pdf": 138
+    },
+    {
+      "depth": 1,
+      "occupancy": 176.0,
+      "pdf": 139
+    },
+    {
+      "depth": 1,
+      "occupancy": 1219.0,
+      "question": 102,
+      "gain": 349.8281134750141,
+      "yes": 305,
+      "no": 306
+    },
+    {
+      "depth": 1,
+      "occupancy": 184.0,
+      "pdf": 140
+    },
+    {
+      "depth": 1,
+      "occupancy": 501.0,
+      "question": 7,
+      "gain": 336.69861773726734,
+      "yes": 319,
+      "no": 320
+    },
+    {
+      "depth": 2,
+      "occupancy": 337.0,
+      "pdf": 141
+    },
+    {
+      "depth": 2,
+      "occupancy": 491.0,
+      "pdf": 142
+    },
+    {
+      "depth": 3,
+      "occupancy": 907.0,
+      "pdf": 143
+    },
+    {
+      "depth": 3,
+      "occupancy": 388.0,
+      "pdf": 144
+    },
+    {
+      "depth": 1,
+      "occupancy": 440.0,
+      "pdf": 145
+    },
+    {
+      "depth": 1,
+      "occupancy": 197.0,
+      "pdf": 146
+    },
+    {
+      "depth": 1,
+      "occupancy": 192.0,
+      "pdf": 147
+    },
+    {
+      "depth": 1,
+      "occupancy": 602.0,
+      "question": 77,
+      "gain": 338.487471555105,
+      "yes": 315,
+      "no": 316
+    },
+    {
+      "depth": 1,
+      "occupancy": 220.0,
+      "pdf": 148
+    },
+    {
+      "depth": 1,
+      "occupancy": 786.0,
+      "pdf": 149
+    },
+    {
+      "depth": 2,
+      "occupancy": 151.0,
+      "pdf": 150
+    },
+    {
+      "depth": 2,
+      "occupancy": 1007.0,
+      "pdf": 151
+    },
+    {
+      "depth": 2,
+      "occupancy": 289.0,
+      "pdf": 152
+    },
+    {
+      "depth": 2,
+      "occupancy": 475.0,
+      "pdf": 153
+    },
+    {
+      "depth": 2,
+      "occupancy": 195.0,
+      "pdf": 154
+    },
+    {
+      "depth": 2,
+      "occupancy": 324.0,
+      "pdf": 155
+    },
+    {
+      "depth": 2,
+      "occupancy": 625.0,
+      "question": 103,
+      "gain": 399.0128591150715,
+      "yes": 255,
+      "no": 256
+    },
+    {
+      "depth": 2,
+      "occupancy": 193.0,
+      "pdf": 156
+    },
+    {
+      "depth": 2,
+      "occupancy": 172.0,
+      "pdf": 157
+    },
+    {
+      "depth": 2,
+      "occupancy": 2233.0,
+      "question": 85,
+      "gain": 387.2384876192082,
+      "yes": 273,
+      "no": 274
+    },
+    {
+      "depth": 1,
+      "occupancy": 386.0,
+      "pdf": 158
+    },
+    {
+      "depth": 1,
+      "occupancy": 245.0,
+      "pdf": 159
+    },
+    {
+      "depth": 1,
+      "occupancy": 156.0,
+      "pdf": 160
+    },
+    {
+      "depth": 1,
+      "occupancy": 516.0,
+      "pdf": 161
+    },
+    {
+      "depth": 2,
+      "occupancy": 247.0,
+      "pdf": 162
+    },
+    {
+      "depth": 2,
+      "occupancy": 1021.0,
+      "pdf": 163
+    },
+    {
+      "depth": 1,
+      "occupancy": 205.0,
+      "pdf": 164
+    },
+    {
+      "depth": 1,
+      "occupancy": 1381.0,
+      "question": 8,
+      "gain": 336.07706496230094,
+      "yes": 321,
+      "no": 322
+    },
+    {
+      "depth": 1,
+      "occupancy": 443.0,
+      "pdf": 165
+    },
+    {
+      "depth": 1,
+      "occupancy": 545.0,
+      "pdf": 166
+    },
+    {
+      "depth": 1,
+      "occupancy": 684.0,
+      "pdf": 167
+    },
+    {
+      "depth": 1,
+      "occupancy": 1013.0,
+      "pdf": 168
+    },
+    {
+      "depth": 2,
+      "occupancy": 402.0,
+      "pdf": 169
+    },
+    {
+      "depth": 2,
+      "occupancy": 661.0,
+      "pdf": 170
+    },
+    {
+      "depth": 3,
+      "occupancy": 160.0,
+      "pdf": 171
+    },
+    {
+      "depth": 3,
+      "occupancy": 465.0,
+      "pdf": 172
+    },
+    {
+      "depth": 1,
+      "occupancy": 581.0,
+      "pdf": 173
+    },
+    {
+      "depth": 1,
+      "occupancy": 563.0,
+      "pdf": 174
+    },
+    {
+      "depth": 1,
+      "occupancy": 180.0,
+      "pdf": 175
+    },
+    {
+      "depth": 1,
+      "occupancy": 1634.0,
+      "question": 77,
+      "gain": 369.0288779598195,
+      "yes": 281,
+      "no": 282
+    },
+    {
+      "depth": 1,
+      "occupancy": 272.0,
+      "pdf": 176
+    },
+    {
+      "depth": 1,
+      "occupancy": 251.0,
+      "pdf": 177
+    },
+    {
+      "depth": 1,
+      "occupancy": 296.0,
+      "pdf": 178
+    },
+    {
+      "depth": 1,
+      "occupancy": 563.0,
+      "pdf": 179
+    },
+    {
+      "depth": 3,
+      "occupancy": 254.0,
+      "pdf": 180
+    },
+    {
+      "depth": 3,
+      "occupancy": 548.0,
+      "pdf": 181
+    },
+    {
+      "depth": 1,
+      "occupancy": 360.0,
+      "pdf": 182
+    },
+    {
+      "depth": 1,
+      "occupancy": 846.0,
+      "pdf": 183
+    },
+    {
+      "depth": 1,
+      "occupancy": 151.0,
+      "pdf": 184
+    },
+    {
+      "depth": 1,
+      "occupancy": 842.0,
+      "pdf": 185
+    },
+    {
+      "depth": 1,
+      "occupancy": 194.0,
+      "pdf": 186
+    },
+    {
+      "depth": 1,
+      "occupancy": 350.0,
+      "pdf": 187
+    },
+    {
+      "depth": 3,
+      "occupancy": 961.0,
+      "pdf": 188
+    },
+    {
+      "depth": 3,
+      "occupancy": 1272.0,
+      "pdf": 189
+    },
+    {
+      "depth": 1,
+      "occupancy": 207.0,
+      "pdf": 190
+    },
+    {
+      "depth": 1,
+      "occupancy": 179.0,
+      "pdf": 191
+    },
+    {
+      "depth": 2,
+      "occupancy": 228.0,
+      "pdf": 192
+    },
+    {
+      "depth": 2,
+      "occupancy": 1532.0,
+      "pdf": 193
+    },
+    {
+      "depth": 2,
+      "occupancy": 264.0,
+      "pdf": 194
+    },
+    {
+      "depth": 2,
+      "occupancy": 749.0,
+      "pdf": 195
+    },
+    {
+      "depth": 2,
+      "occupancy": 359.0,
+      "pdf": 196
+    },
+    {
+      "depth": 2,
+      "occupancy": 1275.0,
+      "pdf": 197
+    },
+    {
+      "depth": 1,
+      "occupancy": 369.0,
+      "pdf": 198
+    },
+    {
+      "depth": 1,
+      "occupancy": 581.0,
+      "pdf": 199
+    },
+    {
+      "depth": 1,
+      "occupancy": 264.0,
+      "pdf": 200
+    },
+    {
+      "depth": 1,
+      "occupancy": 1188.0,
+      "pdf": 201
+    },
+    {
+      "depth": 1,
+      "occupancy": 168.0,
+      "pdf": 202
+    },
+    {
+      "depth": 1,
+      "occupancy": 579.0,
+      "pdf": 203
+    },
+    {
+      "depth": 2,
+      "occupancy": 260.0,
+      "pdf": 204
+    },
+    {
+      "depth": 2,
+      "occupancy": 690.0,
+      "pdf": 205
+    },
+    {
+      "depth": 1,
+      "occupancy": 198.0,
+      "pdf": 206
+    },
+    {
+      "depth": 1,
+      "occupancy": 442.0,
+      "pdf": 207
+    },
+    {
+      "depth": 1,
+      "occupancy": 498.0,
+      "pdf": 208
+    },
+    {
+      "depth": 1,
+      "occupancy": 445.0,
+      "pdf": 209
+    },
+    {
+      "depth": 3,
+      "occupancy": 184.0,
+      "pdf": 210
+    },
+    {
+      "depth": 3,
+      "occupancy": 164.0,
+      "pdf": 211
+    },
+    {
+      "depth": 1,
+      "occupancy": 156.0,
+      "pdf": 212
+    },
+    {
+      "depth": 1,
+      "occupancy": 211.0,
+      "pdf": 213
+    },
+    {
+      "depth": 1,
+      "occupancy": 401.0,
+      "pdf": 214
+    },
+    {
+      "depth": 1,
+      "occupancy": 736.0,
+      "pdf": 215
+    },
+    {
+      "depth": 3,
+      "occupancy": 219.0,
+      "pdf": 216
+    },
+    {
+      "depth": 3,
+      "occupancy": 747.0,
+      "pdf": 217
+    },
+    {
+      "depth": 1,
+      "occupancy": 189.0,
+      "pdf": 218
+    },
+    {
+      "depth": 1,
+      "occupancy": 920.0,
+      "question": 103,
+      "gain": 344.9314314152434,
+      "yes": 309,
+      "no": 310
+    },
+    {
+      "depth": 2,
+      "occupancy": 609.0,
+      "pdf": 219
+    },
+    {
+      "depth": 2,
+      "occupancy": 610.0,
+      "question": 92,
+      "gain": 374.1299552649507,
+      "yes": 307,
+      "no": 308
+    },
+    {
+      "depth": 3,
+      "occupancy": 221.0,
+      "pdf": 220
+    },
+    {
+      "depth": 3,
+      "occupancy": 389.0,
+      "pdf": 221
+    },
+    {
+      "depth": 2,
+      "occupancy": 150.0,
+      "pdf": 222
+    },
+    {
+      "depth": 2,
+      "occupancy": 770.0,
+      "pdf": 223
+    },
+    {
+      "depth": 2,
+      "occupancy": 721.0,
+      "pdf": 224
+    },
+    {
+      "depth": 2,
+      "occupancy": 299.0,
+      "pdf": 225
+    },
+    {
+      "depth": 1,
+      "occupancy": 237.0,
+      "pdf": 226
+    },
+    {
+      "depth": 1,
+      "occupancy": 963.0,
+      "pdf": 227
+    },
+    {
+      "depth": 2,
+      "occupancy": 235.0,
+      "pdf": 228
+    },
+    {
+      "depth": 2,
+      "occupancy": 367.0,
+      "pdf": 229
+    },
+    {
+      "depth": 1,
+      "occupancy": 153.0,
+      "pdf": 230
+    },
+    {
+      "depth": 1,
+      "occupancy": 181.0,
+      "pdf": 231
+    },
+    {
+      "depth": 2,
+      "occupancy": 294.0,
+      "pdf": 232
+    },
+    {
+      "depth": 2,
+      "occupancy": 207.0,
+      "pdf": 233
+    },
+    {
+      "depth": 2,
+      "occupancy": 336.0,
+      "pdf": 234
+    },
+    {
+      "depth": 2,
+      "occupancy": 1045.0,
+      "pdf": 235
+    },
+    {
+      "depth": 1,
+      "occupancy": 213.0,
+      "pdf": 236
+    },
+    {
+      "depth": 1,
+      "occupancy": 541.0,
+      "pdf": 237
+    },
+    {
+      "depth": 2,
+      "occupancy": 214.0,
+      "pdf": 238
+    },
+    {
+      "depth": 2,
+      "occupancy": 662.0,
+      "pdf": 239
+    }
+  ],
+  "variance_floor": [
+    5.037779809554812,
+    3.4722871887396947,
+    4.634807122913416,
+    4.431877945374546,
+    4.705104896835974,
+    4.261007820721385,
+    3.973490587066184,
+    3.7998446098485443,
+    3.5028154695437856,
+    3.1797107184816236,
+    3.347018930896868,
+    2.2721373887418124,
+    9.55557027255871,
+    0.19836453848915947,
+    0.15870125617783865,
+    0.19339581297416922,
+    0.21866833516543177,
+    0.22974970537643688,
+    0.23386616058588827,
+    0.2316264272844656,
+    0.23666605003475144,
+    0.22468595122889384,
+    0.21263416759242496,
+    0.20285837143006752,
+    0.16721587031995416,
+    0.20711729477054916,
+    0.028642852630556374,
+    0.025860611930834713,
+    0.03151774207298721,
+    0.036834269017282324,
+    0.04049169453747643,
+    0.042104218478508364,
+    0.042674656036052125,
+    0.043687969894156256,
+    0.0417562055537276,
+    0.04014857093845367,
+    0.03765160367641642,
+    0.03198292397337596,
+    0.030313896577953216
+  ],
+  "limits": {
+    "max_leaves": 240,
+    "min_child_occupancy": 150,
+    "min_gain": 1e-06,
+    "floor_ratio": 0.02
+  },
+  "statistics_sha256": "17d505288111f149b710bfd46eeff4dd6f63fe069107dcedb51d7be03fcca0e4"
+}
