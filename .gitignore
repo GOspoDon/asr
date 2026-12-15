@@ -5,5 +5,4 @@ __pycache__/
 /data/
 /features/
 /experiments/
-/models/ruasr2_ru/
 web/.saved_dirs.json

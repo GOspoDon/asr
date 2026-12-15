@@ -12,7 +12,6 @@ from web.adapters import (
     LegacyAsrAdapter,
     ModelInfo,
     ModelRegistry,
-    Ruasr2Adapter,
     RuasrAdapter,
     StreamingSession,
 )
@@ -67,18 +66,9 @@ class _FakeAdapter(EngineAdapter):
 
 
 class TestModelRegistry(unittest.TestCase):
-    def test_detects_ruasr2_ruasr_and_legacy_models(self) -> None:
+    def test_detects_ruasr_and_legacy_models(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-
-            # 1. ruasr2 модель
-            m_v2 = root / "ruasr2" / "models" / "russian"
-            m_v2.mkdir(parents=True)
-            (m_v2 / "manifest.json").write_text(
-                json.dumps({"family": "chain-context"}), encoding="utf-8"
-            )
-            (m_v2 / "model.json").write_text("{}", encoding="utf-8")
-            (m_v2 / "weights.npz").write_bytes(b"")
 
             # 2. ruasr трифонная модель в нестандартной подпапке проекта
             m_v1 = root / "experiments" / "golos_tri"
@@ -94,14 +84,12 @@ class TestModelRegistry(unittest.TestCase):
 
             registry = ModelRegistry(
                 repo_root=root,
-                adapters=[Ruasr2Adapter(root), RuasrAdapter(root), LegacyAsrAdapter(root)],
+                adapters=[RuasrAdapter(root), LegacyAsrAdapter(root)],
             )
             models = registry.list_models()
             engines = {m.engine: m for m in models}
 
-            self.assertEqual(len(models), 3)
-            self.assertIn("ruasr2", engines)
-            self.assertIn("chain-context", engines["ruasr2"].family)
+            self.assertEqual(len(models), 2)
             self.assertIn("ruasr", engines)
             self.assertIn("трифоны", engines["ruasr"].family)
             self.assertIn("legacy_asr", engines)

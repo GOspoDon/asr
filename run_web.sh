@@ -3,10 +3,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 VENV_DIR=".venv"
-if [[ ! -x "$VENV_DIR/bin/python" && -x "ruasr2/.venv/bin/python" ]]; then
-  VENV_DIR="ruasr2/.venv"
-fi
-
 VENV_PY="$VENV_DIR/bin/python"
 MARKER="$VENV_DIR/.web_deps_ok"
 

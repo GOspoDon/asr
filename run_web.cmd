@@ -7,14 +7,6 @@ set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
 set "MARKER=%VENV_DIR%\.web_deps_ok"
 
 if not exist "%VENV_PY%" (
-    if exist "ruasr2\.venv\Scripts\python.exe" (
-        set "VENV_DIR=ruasr2\.venv"
-        set "VENV_PY=ruasr2\.venv\Scripts\python.exe"
-        set "MARKER=ruasr2\.venv\.web_deps_ok"
-    )
-)
-
-if not exist "%VENV_PY%" (
     echo [1/3] Creating virtual environment %VENV_DIR%...
     set "BASE_PY="
     for %%V in (3.13 3.12 3.11) do (

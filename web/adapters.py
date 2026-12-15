@@ -1,4 +1,4 @@
-"""Адаптеры потоковых движков распознавания (ruasr2, ruasr и legacy russian-live-dictation).
+"""Адаптеры потоковых движков распознавания (ruasr и legacy russian-live-dictation).
 
 Единый контракт StreamingSession позволяет подключать один и тот же веб-интерфейс
 к разным бэкендам без изменения фронтенда и WebSocket-протокола.
@@ -102,99 +102,6 @@ def _threadpool_ctx():
         return threadpool_limits(limits=1)
     except ImportError:
         return nullcontext()
-
-
-# ---------------------------------------------------------------------------
-# Адаптер ruasr2 (TDNN-F / HMM)
-# ---------------------------------------------------------------------------
-
-
-class _Ruasr2Session(StreamingSession):
-    def __init__(self, stream: Any) -> None:
-        self._stream = stream
-
-    def accept_pcm16(self, pcm_bytes: bytes) -> Tuple[List[str], str]:
-        if not pcm_bytes:
-            return [], self._stream.partial()
-        # Обрезаем нечётный хвост, если прилетел некратный 2 байтам чанк.
-        usable = len(pcm_bytes) - (len(pcm_bytes) % 2)
-        if usable <= 0:
-            return [], self._stream.partial()
-        with _threadpool_ctx():
-            finals = [text.strip() for text in self._stream.accept(pcm_bytes[:usable]) if text and text.strip()]
-            partial = (self._stream.partial() or "").strip()
-        return finals, partial
-
-    def flush(self) -> str:
-        with _threadpool_ctx():
-            text = (self._stream.flush() or "").strip()
-        return text
-
-    def reset(self) -> None:
-        self._stream.reset()
-
-
-class Ruasr2Adapter(EngineAdapter):
-    """Адаптер для движка ruasr2 (TDNN-F/HMM, каталог ruasr2/)."""
-
-    engine_name = "ruasr2"
-
-    def __init__(self, repo_root: Path) -> None:
-        self._repo_root = repo_root
-
-    def detect(self, directory: Path, display_name: str) -> Optional[ModelInfo]:
-        manifest_file = directory / "manifest.json"
-        if not (
-            manifest_file.is_file()
-            and (directory / "model.json").is_file()
-            and (directory / "weights.npz").is_file()
-        ):
-            return None
-        family = "TDNN-F"
-        try:
-            manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-            raw_family = manifest.get("family")
-            if raw_family:
-                family = f"TDNN-F ({raw_family})"
-        except (OSError, json.JSONDecodeError):
-            pass
-        return ModelInfo(
-            id=_make_model_id(self.engine_name, directory),
-            name=display_name,
-            path=str(directory.resolve()),
-            engine=self.engine_name,
-            family=family,
-        )
-
-    def _import_ruasr2(self):
-        ruasr2_dir = self._repo_root / "ruasr2"
-        if ruasr2_dir.is_dir():
-            _ensure_sys_path(ruasr2_dir)
-        try:
-            from ruasr2.runtime import Model, Stream  # type: ignore
-
-            return Model, Stream
-        except ImportError as exc:
-            raise RuntimeError(
-                f"Не удалось импортировать ruasr2 ({exc}). "
-                "Установите зависимости из ruasr2/requirements.txt (numpy, scipy, numba)."
-            ) from exc
-
-    def load_model(self, model_path: Path, **options: Any) -> Any:
-        import numpy as np
-
-        Model, Stream = self._import_ruasr2()
-        with _threadpool_ctx():
-            model = Model(str(model_path))
-            # Прогрев графа и JIT-компиляции Numba до старта диктовки.
-            warmup = Stream(model, endpoint=True)
-            warmup.accept(np.zeros(1600, dtype="<i2"))
-            warmup.reset()
-        return model
-
-    def create_session(self, loaded_model: Any, **options: Any) -> StreamingSession:
-        _, Stream = self._import_ruasr2()
-        return _Ruasr2Session(Stream(loaded_model, endpoint=True))
 
 
 # ---------------------------------------------------------------------------
@@ -407,7 +314,6 @@ class ModelRegistry:
         self._state_file = state_file
         if adapters is None:
             self._adapters: List[EngineAdapter] = [
-                Ruasr2Adapter(self.repo_root),
                 RuasrAdapter(self.repo_root),
                 LegacyAsrAdapter(self.repo_root, lm_bin=lm_bin),
             ]
@@ -539,7 +445,7 @@ class ModelRegistry:
         if not added:
             raise ValueError(
                 f"В каталоге {path} не найдено ни одной поддерживаемой модели "
-                "(ожидается папка ruasr2 с manifest.json или ruasr с acoustic.npz + lm.arpa)."
+                "(ожидается папка ruasr с acoustic.npz + lm.arpa)."
             )
         with self._lock:
             if path not in self._search_roots:
@@ -551,7 +457,7 @@ class ModelRegistry:
 
     def list_models(self) -> List[ModelInfo]:
         with self._lock:
-            return sorted(self._models.values(), key=lambda m: (m.engine != "ruasr2", m.name.lower()))
+            return sorted(self._models.values(), key=lambda m: m.name.lower())
 
     def get_model(self, model_id: str) -> ModelInfo:
         with self._lock:

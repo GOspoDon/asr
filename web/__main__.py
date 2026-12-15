@@ -16,7 +16,7 @@ from .server import create_app
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m web",
-        description="Запуск локального веб-интерфейса для живой диктовки (ruasr2 / ruasr).",
+        description="Запуск локального веб-интерфейса для живой диктовки (ruasr).",
     )
     parser.add_argument("--host", default="127.0.0.1", help="Хост сервера (по умолчанию 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8000, help="Порт сервера (по умолчанию 8000)")
